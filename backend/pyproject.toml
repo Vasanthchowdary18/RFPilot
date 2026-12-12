@@ -1,0 +1,59 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[project]
+name = "rfpilot-backend"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    # Web
+    "fastapi[standard]>=0.111.0",
+    "uvicorn[standard]>=0.29.0",
+    # Config
+    "pydantic-settings>=2.2.0",
+    # Database
+    "motor>=3.4.0",          # async MongoDB driver
+    "redis[hiredis]>=5.0.0", # async Redis; hiredis is a C parser (faster)
+    # Auth
+    "passlib[bcrypt]>=1.7.4",
+    "python-jose[cryptography]>=3.3.0",
+    # Logging
+    "structlog>=24.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.1.0",
+    "pytest-asyncio>=0.23.0",
+    "httpx>=0.27.0",         # ASGI transport for FastAPI tests
+    "ruff>=0.4.0",
+    "mypy>=1.9.0",
+    "types-passlib>=1.7.7",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# B008: Depends() in function default is the idiomatic FastAPI DI pattern.
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# Both fixtures AND test functions must share the session loop so Motor's
+# connection pool (which binds to the loop it was created on) is never
+# called from a closed per-test loop.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
