@@ -21,7 +21,7 @@ import arq.connections
 
 from app.config import settings
 from app.db import mongo, redis
-from app.workers.tasks import ingest_document
+from app.workers.tasks import generate_report, ingest_document
 
 
 def get_redis_settings() -> arq.connections.RedisSettings:
@@ -43,7 +43,7 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     # ARQ only runs functions listed here; an enqueued job whose name is not
     # registered fails with "function not found".
-    functions = [ingest_document]
+    functions: list[Any] = [ingest_document, generate_report]
     redis_settings = get_redis_settings()
     max_jobs = 4
     job_timeout = 600

@@ -34,8 +34,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
 
-    # LLM — Week 3
+    # LLM — Week 3+
     groq_api_key: str = ""  # get free key at console.groq.com
+    gemini_api_key: str = ""  # get free key at aistudio.google.com (Gemini fallback)
 
     # App
     app_env: str = "development"

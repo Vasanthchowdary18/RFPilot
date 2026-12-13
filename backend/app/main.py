@@ -69,10 +69,11 @@ async def request_id_middleware(request: Request, call_next):  # type: ignore[no
 
 
 # ── Routers ───────────────────────────────────────────────────────────────────
-from app.api.v1 import ask, auth, documents, health, me  # noqa: E402
+from app.api.v1 import ask, auth, documents, health, me, reports  # noqa: E402
 
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(ask.router, prefix="/api/v1")
+app.include_router(reports.router, prefix="/api/v1")

@@ -78,3 +78,59 @@ async def ingest_document(ctx: dict[str, Any], *, doc_id: str, job_id: str, user
         error_msg = traceback.format_exc()
         await job_repo.set_failed(job_id, error=error_msg[-2000:])  # cap at 2 KB
         raise
+
+
+async def generate_report(
+    ctx: dict[str, Any], *, report_id: str, doc_id: str, user_id: str
+) -> None:
+    """Run the LangGraph agent team to generate a bid analysis report.
+
+    Graph: specialists (×1–2) → critic loop → writer → done
+    The final report_md and all specialist sections are saved to the reports
+    collection with status 'pending_review', awaiting human approval.
+    """
+    db = get_db()
+    from app.db.repositories.report_repo import ReportRepository
+
+    report_repo = ReportRepository(db)
+    await report_repo.set_running(report_id)
+
+    try:
+        from app.agents.graph import build_graph
+
+        graph = build_graph()
+
+        initial_state = {
+            "doc_id": doc_id,
+            "user_id": user_id,
+            "eligibility_section": "",
+            "technical_section": "",
+            "dates_section": "",
+            "risk_section": "",
+            "citations": [],
+            "critic_feedback": "",
+            "critic_passed": False,
+            "critic_iterations": 0,
+            "report_md": "",
+        }
+
+        result = await graph.ainvoke(
+            initial_state,
+            config={"configurable": {"db": db}},
+        )
+
+        await report_repo.set_done(
+            report_id=report_id,
+            report_md=result.get("report_md", ""),
+            eligibility_section=result.get("eligibility_section", ""),
+            technical_section=result.get("technical_section", ""),
+            dates_section=result.get("dates_section", ""),
+            risk_section=result.get("risk_section", ""),
+            citations=result.get("citations", []),
+            critic_iterations=result.get("critic_iterations", 0),
+        )
+
+    except Exception:
+        error_msg = traceback.format_exc()
+        await report_repo.set_failed(report_id, error=error_msg[-2000:])
+        raise
