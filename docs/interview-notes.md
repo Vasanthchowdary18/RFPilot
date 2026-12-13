@@ -31,5 +31,27 @@ FastAPI 0.95+ recommends a single `@asynccontextmanager` function for startup/sh
 ### Why session-scope the event loop in pytest when using Motor?
 Motor's connection pool binds to the asyncio event loop that was running when it was created. pytest-asyncio's default "function" scope creates a new loop for each test. The second test's new loop is a different object from the one Motor was initialised on — Motor calls `loop.run_in_executor()` on the original (now-closed) loop and raises `RuntimeError: Event loop is closed`. Fix: set both `asyncio_default_fixture_loop_scope = "session"` and `asyncio_default_test_loop_scope = "session"` so all async code shares one loop for the entire session.
 
+---
+
+## Week 2 — Ingestion Pipeline
+
+### Why GridFS instead of S3/GCS for PDF storage?
+GridFS splits files into 255 KB chunks stored in `fs.files` (metadata) and `fs.chunks` (binary). Motor's `AsyncIOMotorGridFSBucket` wraps this transparently. For this project: zero extra services (Atlas free tier includes it), files and metadata stay in the same DB (no sync), and the Atlas 512 MB free storage fits dozens of RFP PDFs (1–10 MB each).
+
+### Why ARQ for background jobs instead of Celery?
+ARQ is fully async (uses `asyncio`), backed by Redis, and runs inside the same process as FastAPI via the lifespan — no separate worker dyno needed. That fits the free-tier single-dyno constraint. Celery is sync-first and heavier. ARQ tasks are just `async def` functions decorated with nothing — very low overhead.
+
+### Why parent-child chunking ("small-to-big retrieval")?
+Small chunks (128 tokens) are embedded and searched — small vectors give better precision for similarity search. But a 128-token snippet is often too short for an LLM to answer well. So we store a larger parent chunk (512 tokens) and return it at retrieval time, using the child only for the similarity search. The tradeoff: more storage, but better answer quality.
+
+### Why fastembed instead of calling an embedding API?
+fastembed runs BAAI/bge-small-en-v1.5 locally on CPU — no API calls, no cost, no rate limits. BAAI/bge-small-en-v1.5 is 384 dimensions (smaller = cheaper to store in Atlas) and ranks well on MTEB for retrieval tasks. The tradeoff: first run downloads ~130 MB model; subsequent runs use the cached model.
+
+### Why `run_in_executor` for parsing and embedding?
+PyMuPDF, pdfplumber, and fastembed are synchronous C extensions. Calling them directly in an async function blocks the event loop for the entire parse/embed duration (seconds for a 200-page PDF). `run_in_executor(None, ...)` moves the call to a thread from the default thread pool, letting the event loop continue serving other requests.
+
+### Why does `ASGITransport` skip the ASGI lifespan in tests?
+`ASGITransport(app=app)` sends raw ASGI requests directly without calling the lifespan context. This is intentional — we manage Mongo/Redis connections ourselves in the session-scoped `_init_connections` fixture (Motor must stay on one event loop). But it means `app.state.arq_pool` is never set. Fix: manually `create_pool(...)` and assign `app.state.arq_pool` in the `client` fixture before yielding, then `aclose()` it on teardown.
+
 ### One error shape everywhere — why?
 Front-ends and API clients parse a single shape rather than handling `{"detail": ...}` (FastAPI default), `{"message": ...}`, and other variants. `{"error": {"code", "message", "retry_after"}}` is machine-readable (clients branch on `code`) and human-readable (clients show `message`). `retry_after` supports rate-limiting without a separate header.

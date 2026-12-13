@@ -15,7 +15,7 @@ _redis: Any = None
 
 async def connect() -> None:
     global _redis
-    _redis = aioredis.from_url(settings.redis_url, decode_responses=True)
+    _redis = aioredis.from_url(settings.redis_url, decode_responses=True)  # type: ignore[no-untyped-call]
 
 
 async def disconnect() -> None:

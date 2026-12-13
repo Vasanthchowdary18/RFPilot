@@ -16,11 +16,13 @@ Requires `docker compose up -d` to be running.
 import asyncio
 from collections.abc import AsyncGenerator
 
+import arq.connections
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from app.db import mongo, redis
+from app.workers.settings import get_redis_settings
 
 
 @pytest.fixture(scope="session")
@@ -63,11 +65,18 @@ async def _init_connections() -> AsyncGenerator[None, None]:
 async def client() -> AsyncGenerator[AsyncClient, None]:
     """Session-scoped httpx client wired to the FastAPI ASGI app.
 
-    Session scope keeps Motor + Redis on the same event loop as the
-    _init_connections fixture.  Tests share DB state; each test that cares
-    about isolation uses a unique email or cleans up after itself.
+    ASGITransport does not trigger the ASGI lifespan, so we manually create
+    the ARQ pool and attach it to app.state — mirroring exactly what the
+    lifespan does in production.  This keeps Motor + Redis on the same event
+    loop as _init_connections while still giving the upload endpoint its pool.
     """
     from app.main import app
 
+    # Create the ARQ pool that the upload endpoint expects on app.state.
+    arq_pool = await arq.connections.create_pool(get_redis_settings())
+    app.state.arq_pool = arq_pool
+
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
+
+    await arq_pool.aclose()

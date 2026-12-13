@@ -1,6 +1,6 @@
 """FastAPI application entry point.
 
-Lifespan:   opens Mongo + Redis pools on startup, closes them on shutdown.
+Lifespan:   opens Mongo + Redis pools on startup, creates ARQ pool, closes on shutdown.
 Middleware: injects a request_id into every request so all log lines for a
             single HTTP call share the same ID.
 Routers:    all mounted under /api/v1.
@@ -9,6 +9,7 @@ Routers:    all mounted under /api/v1.
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+import arq.connections
 from fastapi import FastAPI, Request
 
 from app.config import settings
@@ -22,12 +23,23 @@ log = get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     log.info("startup", env=settings.app_env)
     await mongo.connect()
     await redis.connect()
+
+    # ARQ pool — shared across all requests via app.state.
+    # Enqueuing a job is just a Redis LPUSH; this pool stays open for the
+    # lifetime of the process.
+    app.state.arq_pool = await arq.connections.create_pool(
+        arq.connections.RedisSettings.from_dsn(settings.redis_url)
+    )
+    log.info("arq_pool_ready")
+
     yield
+
     log.info("shutdown")
+    await app.state.arq_pool.aclose()
     await mongo.disconnect()
     await redis.disconnect()
 
@@ -57,8 +69,9 @@ async def request_id_middleware(request: Request, call_next):  # type: ignore[no
 
 
 # ── Routers ───────────────────────────────────────────────────────────────────
-from app.api.v1 import auth, health, me  # noqa: E402  (import after app is created)
+from app.api.v1 import auth, documents, health, me  # noqa: E402
 
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
+app.include_router(documents.router, prefix="/api/v1")
