@@ -6,6 +6,7 @@ connect() and disconnect() so the pool is never open during tests unless
 we explicitly initialise it.
 """
 
+import certifi
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from app.config import settings
@@ -15,7 +16,14 @@ _client: AsyncIOMotorClient | None = None  # type: ignore[type-arg]
 
 async def connect() -> None:
     global _client
-    _client = AsyncIOMotorClient(settings.mongodb_url)
+    # Atlas (mongodb+srv://) requires TLS. On Windows, Python's bundled CA store
+    # often lacks the root cert Atlas uses — certifi fixes TLSV1_ALERT_INTERNAL_ERROR.
+    # Local docker MongoDB (mongodb://) has no TLS; passing tlsCAFile there would
+    # auto-enable TLS and break the connection, so we only add it for Atlas URLs.
+    if settings.mongodb_url.startswith("mongodb+srv://"):
+        _client = AsyncIOMotorClient(settings.mongodb_url, tlsCAFile=certifi.where())
+    else:
+        _client = AsyncIOMotorClient(settings.mongodb_url)
 
 
 async def disconnect() -> None:

@@ -2,6 +2,50 @@
 
 ---
 
+## Week 3 — Hybrid RAG + Eval
+**Status:** Complete
+**Goal:** Given a question + doc_id, retrieve the most relevant RFP chunks via hybrid search.
+
+### Done
+- [x] `scripts/create_indexes.py` — creates Atlas Vector Search + Atlas Search (BM25) indexes
+- [x] `app/llm/gateway.py` — LLM gateway (Groq llama-3.3-70b-versatile, lazy singleton)
+- [x] `app/config.py` — added `groq_api_key` setting
+- [x] `app/retrieval/query_rewriter.py` — rewrites user question via LLM; falls back to original on error
+- [x] `app/retrieval/vector.py` — `$vectorSearch` with pre-filter on user_id + doc_id + is_parent
+- [x] `app/retrieval/bm25.py` — `$search` (Atlas Search BM25) with compound filter
+- [x] `app/retrieval/rrf.py` — Reciprocal Rank Fusion merges both result lists
+- [x] `app/retrieval/reranker.py` — fastembed cross-encoder (ms-marco-MiniLM-L-6-v2) reranks top 20 → top 5
+- [x] `app/retrieval/context.py` — parent chunk expansion (small-to-big)
+- [x] `POST /api/v1/ask` — full pipeline: rewrite → vector+BM25 → RRF → rerank → parent expand
+- [x] `eval/golden/sample.jsonl` — 5 golden questions with expected keywords
+- [x] `eval/run_eval.py` — hit rate + MRR evaluation script
+- [x] Unit tests (8): rrf (5), query_rewriter (3)
+
+### Next
+- Week 4: LangGraph agent team (planner, eligibility, technical, dates+docs, risk specialists, critic, writer)
+
+### Open questions
+- Atlas Vector Search requires Atlas cluster (not local docker). Index creation will work once pointed at Atlas free tier.
+- Need GROQ_API_KEY in .env to use query rewriting (get free at console.groq.com)
+
+### Measured numbers
+- Unit tests: 19/19 pass
+- Integration tests: 15/15 pass
+- Total: 44/44 pass, ~17.9 s
+- ruff: 0 errors (57 files)
+- mypy: 0 errors (45 source files)
+
+### Manual end-to-end test (2026-12-13)
+- Uploaded real IT services RFP PDF (PNB Gilts AMC & FMS RFP)
+- POST /api/v1/ask → 200 OK
+- Question: "What are the eligibility criteria for bidders?"
+- Top chunk (rerank score 6.71): full eligibility criteria table retrieved correctly
+- Cross-encoder ranked most relevant chunk first
+- Query rewriter fell back to original question (GROQ_API_KEY not set — expected fallback)
+- Atlas SSL fix: use certifi.where() as tlsCAFile; also whitelist current IP in Atlas Network Access
+
+---
+
 ## Week 2 — Ingestion Pipeline
 **Status:** Complete
 **Goal:** Upload PDF → parse → section → chunk → embed → store in Mongo; ARQ background worker; job polling.

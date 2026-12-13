@@ -28,6 +28,11 @@ dependencies = [
     "pymupdf>=1.24.0",       # Fast PDF text extraction (import as fitz)
     "pdfplumber>=0.11.0",    # Table extraction from PDFs
     "fastembed>=0.3.0",      # CPU embeddings, BAAI/bge-small-en-v1.5, 384 dims
+    # Retrieval + LLM — Week 3
+    "langchain-core>=0.2.0",     # LangChain base abstractions
+    "langchain-groq>=0.1.0",     # Groq LLM integration (free tier)
+    "python-dotenv>=1.0.0",      # load .env in standalone scripts (no FastAPI)
+    "certifi>=2024.0.0",         # up-to-date CA bundle; required on Windows for Atlas TLS
 ]
 
 [project.optional-dependencies]

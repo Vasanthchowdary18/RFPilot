@@ -33,6 +33,25 @@ Motor's connection pool binds to the asyncio event loop that was running when it
 
 ---
 
+## Week 3 — Hybrid RAG
+
+### Why hybrid retrieval (vector + BM25) instead of just one?
+Vector search (cosine similarity on embeddings) finds semantically similar text — good when the user paraphrases or uses synonyms. BM25 (Lucene full-text) finds exact keyword matches — good for acronyms, ISO numbers, vendor names. Neither alone is sufficient: an RFP that says "ISO/IEC 27001:2013" may not match "ISO 27001" by vector but will match by BM25. Combining both covers more ground.
+
+### What is Reciprocal Rank Fusion (RRF)?
+RRF merges two ranked lists without normalizing scores. For each document d: `RRF(d) = Σ 1/(k + rank_i(d))` where k=60. It's scale-free — vector scores (cosine) and BM25 scores (Lucene) live on completely different scales. RRF only uses ranks, so no normalization is needed. Empirically hard to beat on hybrid retrieval benchmarks (Cormack et al., 2009).
+
+### Why a cross-encoder reranker after RRF?
+The bi-encoder (fastembed) encodes query and chunk independently — fast but less accurate. A cross-encoder reads (query, chunk) together as a single input, letting attention heads interact across both — more accurate but O(n) in chunk count. We run it only on the ~20 RRF results, not the whole collection. This two-stage pattern (fast retrieval → precise rerank) is standard in production RAG systems.
+
+### Why query rewriting before retrieval?
+Users ask conversational questions ("what certs do we need?"). RFP documents use formal language ("ISO 27001 certification is mandatory for the vendor"). The LLM rewrites the question to match the document's vocabulary. If the LLM fails (rate limit, no key), we fall back to the original question — retrieval still works, just less precisely.
+
+### What is the small-to-big retrieval pattern?
+Small child chunks (128 tokens) are embedded and searched — small vectors give better precision. But 128 tokens is often too short for an LLM to generate a well-grounded answer. We store larger parent chunks (512 tokens) and after finding the right child via search, we return its parent to the LLM. The search benefits from child precision; the LLM gets parent context.
+
+---
+
 ## Week 2 — Ingestion Pipeline
 
 ### Why GridFS instead of S3/GCS for PDF storage?
