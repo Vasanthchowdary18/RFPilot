@@ -16,6 +16,7 @@ from app.config import settings
 from app.core.errors import AppError, app_error_handler
 from app.core.logging import configure_logging, get_logger, new_request_id, request_id_var
 from app.db import mongo, redis
+from app.db.redis import get_arq_redis_settings
 
 # Configure structlog before any logger is created.
 configure_logging(settings.log_level)
@@ -31,9 +32,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # ARQ pool — shared across all requests via app.state.
     # Enqueuing a job is just a Redis LPUSH; this pool stays open for the
     # lifetime of the process.
-    app.state.arq_pool = await arq.connections.create_pool(
-        arq.connections.RedisSettings.from_dsn(settings.redis_url)
-    )
+    app.state.arq_pool = await arq.connections.create_pool(get_arq_redis_settings())
     log.info("arq_pool_ready")
 
     yield
@@ -69,11 +68,12 @@ async def request_id_middleware(request: Request, call_next):  # type: ignore[no
 
 
 # ── Routers ───────────────────────────────────────────────────────────────────
-from app.api.v1 import ask, auth, documents, health, me, reports  # noqa: E402
+from app.api.v1 import ask, auth, documents, health, jobs, me, reports  # noqa: E402
 
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
+app.include_router(jobs.router, prefix="/api/v1")
 app.include_router(ask.router, prefix="/api/v1")
 app.include_router(reports.router, prefix="/api/v1")

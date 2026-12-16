@@ -1,0 +1,70 @@
+# Render deployment configuration — https://render.com/docs/yaml-spec
+#
+# Two services:
+#   rfpilot-api     — FastAPI backend (Render free web service, Python)
+#   rfpilot-web     — React/Vite frontend (Render free static site)
+#
+# Free-tier limits:
+#   Web service spins down after 15 min idle; first request after spin-down
+#   takes ~30 s to wake.  This is acceptable for a portfolio demo.
+#
+# Secrets (set in Render dashboard — never commit these):
+#   MONGODB_URL, REDIS_URL, JWT_SECRET_KEY, GROQ_API_KEY, GEMINI_API_KEY
+
+services:
+  - type: web
+    name: rfpilot-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -e ".[dev]"
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: MONGODB_URL
+        sync: false          # set in Render dashboard
+      - key: MONGODB_DB_NAME
+        value: rfpilot
+      - key: REDIS_URL
+        sync: false          # Upstash rediss:// URL
+      - key: JWT_SECRET_KEY
+        generateValue: true  # Render generates a secure random value
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "15"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "7"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PYTHON_VERSION
+        value: "3.10.14"
+
+  - type: web
+    name: rfpilot-web
+    runtime: static
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      # SPA fallback — React Router handles client-side routing.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false          # e.g. https://rfpilot-api.onrender.com

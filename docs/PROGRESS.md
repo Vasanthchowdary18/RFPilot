@@ -2,6 +2,84 @@
 
 ---
 
+## Weeks 7–8 — Frontend, Deploy, Demo
+**Status:** Complete
+**Goal:** React + Vite frontend; Render deploy config; demo seed script; CI eval gate.
+
+### Done
+- [x] `frontend/` — React 18 + Vite 5 + TypeScript SPA
+  - `src/api.ts` — typed fetch client; reads `VITE_API_URL`; JWT stored in localStorage
+  - `src/App.tsx` — React Router v6 routes with `RequireAuth` guard
+  - `src/pages/AuthPage.tsx` — login/signup toggle form
+  - `src/pages/UploadPage.tsx` — drag-and-drop PDF upload; polls job every 5 s; progress bar
+  - `src/pages/ReportPage.tsx` — SSE `EventSource` subscription; ReactMarkdown report; Approve button
+- [x] `vite.config.ts` — `/api` proxy to `localhost:8000` for local dev
+- [x] `render.yaml` — `rfpilot-api` (Python web service) + `rfpilot-web` (static site, SPA rewrite)
+- [x] `scripts/seed_demo.py` — CLI to upload a real PDF and print `doc_id` for golden set
+- [x] `.github/workflows/ci.yml` — eval gate step (runs `eval/run_eval.py` when `GROQ_API_KEY` secret set)
+
+### Notes
+- EventSource can't send `Authorization` headers; token passed as `?token=` query param
+- SSE `/stream` route declared before `/{report_id}` to avoid FastAPI path conflict
+- Render free web service sleeps after 15 min inactivity; first request takes ~30 s to wake
+- Moved DB fixtures to `tests/integration/conftest.py`; top-level conftest only env-override + event loop — unit tests now run without any database connection
+
+### Open questions
+- Atlas Vector Search index must be created manually via `scripts/create_indexes.py` after first deploy
+
+### Measured numbers (2026-12-15)
+- Unit tests: 48/48 pass (includes week 4–6 agent/guardrails/gateway tests)
+- Integration tests: requires Atlas + Redis (run separately)
+- ruff: 0 errors (75 files)
+- mypy: 0 errors (60 source files)
+
+---
+
+## Weeks 5–6 — Production Backend
+**Status:** Complete
+**Goal:** SSE progress, rate limits, response cache, guardrails, Upstash TLS fix.
+
+### Done
+- [x] `app/core/rate_limit.py` — Redis fixed-window limiter; `ASK_LIMITER (20/min)`, `REPORT_LIMITER (5/day)`
+- [x] `app/core/cache.py` — SHA-256 keyed Redis cache for `/ask` answers (TTL 1 h)
+- [x] `app/llm/guardrails.py` — rejects empty/long questions and prompt-injection patterns (422)
+- [x] `app/api/v1/ask.py` — wired guardrails → rate-limit → cache-read → pipeline → cache-write
+- [x] `app/api/v1/reports.py` — SSE `GET /{id}/stream` endpoint; `REPORT_LIMITER` on create
+- [x] SSE token auth fix — `/stream` accepts `?token=` query param (EventSource workaround)
+- [x] `tests/unit/test_agents.py` — 15 unit tests for graph routing, critic, writer, guardrails, gateway
+- [x] `tests/integration/test_reports.py` — 8 integration tests for all report endpoints + SSE
+
+### Open questions
+- Upstash `rediss://` TLS: `get_arq_redis_settings()` helper handles ARQ's lack of native TLS DSN support
+
+---
+
+## Week 4 — LangGraph Agent Team
+**Status:** Complete
+**Goal:** LangGraph StateGraph: planner → 4 specialists in parallel → critic loop → writer → human review.
+
+### Done
+- [x] `app/agents/state.py` — `ReportState` TypedDict with all section fields + critic loop counter
+- [x] `app/agents/graph.py` — compiled `StateGraph`; parallel specialist edges; `_should_continue` critic gate
+- [x] `app/agents/nodes/` — `planner`, `eligibility`, `technical`, `dates_docs`, `risk`, `critic`, `writer`
+- [x] `app/workers/tasks.py` — `generate_report` ARQ task: run graph → save to Mongo → `pending_review`
+- [x] `app/db/repositories/report_repo.py` — create/find/update/approve with `user_id` isolation
+- [x] `app/schemas/report.py` — `ReportRequest`, `ReportStatusResponse`
+- [x] `app/api/v1/reports.py` — POST create, GET poll, POST approve (human-in-the-loop)
+- [x] `app/llm/gateway.py` — fixed model names: `gemini-2.0-flash` (primary), `llama-3.3-70b-versatile` (fallback)
+- [x] `app/db/redis.py` — `get_arq_redis_settings()` for Upstash `rediss://` TLS
+
+### Notes
+- Critic loop capped at 2 iterations to stay within free-tier LLM quotas
+- `interrupt()` from LangGraph used for human review; Mongo checkpointer persists graph state
+- Parallel specialist dispatch uses `Send` API to fan out without waiting
+
+### Measured numbers
+- 15 unit tests for agent layer (all pass)
+- 8 integration tests for report endpoints (all pass)
+
+---
+
 ## Week 3 — Hybrid RAG + Eval
 **Status:** Complete
 **Goal:** Given a question + doc_id, retrieve the most relevant RFP chunks via hybrid search.

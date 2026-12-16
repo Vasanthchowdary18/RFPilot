@@ -3,26 +3,31 @@
 POST /api/v1/ask
 
 Full pipeline:
-  1. Rewrite query (Groq LLM) for better retrieval
-  2. Vector search (Atlas $vectorSearch, top 20)
-  3. BM25 search (Atlas $search, top 20)
-  4. RRF fusion → top 20 merged
-  5. Cross-encoder rerank → top 5
-  6. Parent chunk expansion (small-to-big)
-  7. Return ranked context chunks with citation metadata
+  1. Guardrails (length, injection check)
+  2. Rate limit (20 calls / min per user)
+  3. Cache hit? → return cached response
+  4. Rewrite query (LLM)
+  5. Vector search + BM25 in parallel (top 20 each)
+  6. RRF fusion → top 20
+  7. Cross-encoder rerank → top 5
+  8. Parent chunk expansion (small-to-big)
+  9. Cache result, return response
 
-This endpoint is the core of RFPilot — agents in Week 4+ will call it
-to gather evidence before generating bid analysis sections.
+Week 5 additions: guardrails, rate limit, Redis response cache.
 """
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends
 
 from app.api.v1.deps import get_current_user
+from app.core.cache import ask_cache_key, get_cached_ask, set_cached_ask
 from app.core.errors import AppError, NotFoundError
+from app.core.rate_limit import ASK_LIMITER
 from app.db.mongo import get_db
 from app.db.repositories.document_repo import DocumentRepository
+from app.llm.guardrails import validate_question
 from app.retrieval.bm25 import bm25_search
 from app.retrieval.context import expand_to_parents
 from app.retrieval.query_rewriter import rewrite_query
@@ -41,6 +46,13 @@ async def ask(
 ) -> AskResponse:
     """Run hybrid retrieval on an ingested RFP and return ranked context."""
     user_id = str(current_user["_id"])
+
+    # ── Guardrails ────────────────────────────────────────────────────────────
+    validate_question(body.question)
+
+    # ── Rate limit ────────────────────────────────────────────────────────────
+    await ASK_LIMITER.check(user_id)
+
     db = get_db()
 
     # Verify the document belongs to this user.
@@ -59,12 +71,16 @@ async def ask(
             status_code=409,
         )
 
+    # ── Cache lookup ──────────────────────────────────────────────────────────
+    cache_key = ask_cache_key(user_id, body.doc_id, body.question)
+    cached = await get_cached_ask(cache_key)
+    if cached is not None:
+        return AskResponse(**cached)
+
     # ── 1. Rewrite query ──────────────────────────────────────────────────────
     rewritten = await rewrite_query(body.question)
 
     # ── 2 & 3. Retrieve from both indexes in parallel ─────────────────────────
-    import asyncio
-
     vector_results, bm25_results = await asyncio.gather(
         vector_search(db, rewritten, body.doc_id, user_id, top_k=20),
         bm25_search(db, rewritten, body.doc_id, user_id, top_k=20),
@@ -95,9 +111,14 @@ async def ask(
         for p in parents
     ]
 
-    return AskResponse(
+    response = AskResponse(
         doc_id=body.doc_id,
         question=body.question,
         rewritten_query=rewritten,
         chunks=chunks_out,
     )
+
+    # ── 8. Cache result ───────────────────────────────────────────────────────
+    await set_cached_ask(cache_key, response.model_dump())
+
+    return response

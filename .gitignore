@@ -41,6 +41,10 @@ docker-compose.override.yml
 # Logs
 *.log
 
+# Node
+node_modules/
+frontend/dist/
+
 # Claude Code (local AI assistant files, not part of the project)
 CLAUDE.md
 .claude/

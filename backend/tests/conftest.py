@@ -1,82 +1,47 @@
-"""Shared pytest fixtures.
+"""Shared pytest configuration — env override + event loop.
 
-Event loop scoping
-------------------
-Motor (async MongoDB driver) binds internally to the event loop that was
-running when the connection pool was created.  If each test function uses its
-own loop (pytest-asyncio's default "function" scope), Motor's pool breaks on
-the second test because it still points to the first (now-closed) loop.
+The env vars must be set BEFORE app.config is imported anywhere.
+MongoDB/Redis fixtures live in tests/integration/conftest.py so that
+pure unit tests (tests/unit/) never try to open a database connection.
 
-Fix: a single session-scoped event loop for the whole test run.  All async
-fixtures and tests share it, so Motor never sees a closed loop.
-
-Requires `docker compose up -d` to be running.
+Requires `docker compose up -d` for integration tests.
 """
 
 import asyncio
-from collections.abc import AsyncGenerator
+import os
 
-import arq.connections
-import pytest
-import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+# SAFETY: force a separate Mongo database and Redis DB before app.config is
+# imported, so a developer's real data (from .env) is never touched.
+TEST_DB_NAME = "rfpilot_test"
+os.environ["MONGODB_DB_NAME"] = TEST_DB_NAME
+_redis_base = os.environ.get("TEST_REDIS_URL") or "redis://localhost:6379"
+os.environ["REDIS_URL"] = (
+    _redis_base.rstrip("/").rsplit("/", 1)[0] + "/15"
+    if _redis_base.count("/") > 2
+    else _redis_base + "/15"
+)
 
-from app.db import mongo, redis
-from app.workers.settings import get_redis_settings
+import pytest  # noqa: E402
+
+from app.config import settings  # noqa: E402
+
+# Hard guard: refuse to run (and wipe anything) unless pointed at the test DB.
+if not settings.mongodb_db_name.endswith("_test") or not settings.redis_url.endswith("/15"):
+    raise RuntimeError(
+        f"Refusing to run tests against db={settings.mongodb_db_name!r} "
+        f"redis={settings.redis_url!r}: tests wipe data."
+    )
 
 
 @pytest.fixture(scope="session")
 def event_loop():
-    """Single event loop for the entire test session."""
+    """Single event loop for the entire test session.
+
+    Motor (async MongoDB driver) binds to the loop it was created on.
+    Using one loop for the whole session prevents 'attached to a different loop'
+    errors when Motor's pool is shared across test functions.
+    """
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     yield loop
     loop.close()
-
-
-@pytest_asyncio.fixture(scope="session", autouse=True)
-async def _init_connections() -> AsyncGenerator[None, None]:
-    """Open Mongo + Redis once; wipe test collections before AND after the session.
-
-    Wiping before ensures a previous failed teardown doesn't leave stale data
-    that breaks the first test of a new run.
-    """
-    await mongo.connect()
-    await redis.connect()
-
-    # Pre-test cleanup (handles stale data from a previous failed run).
-    db = mongo.get_db()
-    await db["users"].drop()
-    await db["company_profiles"].drop()
-    r = redis.get_redis()
-    await r.flushdb()
-
-    yield
-
-    # Post-test cleanup.
-    await db["users"].drop()
-    await db["company_profiles"].drop()
-    await r.flushdb()
-    await mongo.disconnect()
-    await redis.disconnect()
-
-
-@pytest_asyncio.fixture(scope="session")
-async def client() -> AsyncGenerator[AsyncClient, None]:
-    """Session-scoped httpx client wired to the FastAPI ASGI app.
-
-    ASGITransport does not trigger the ASGI lifespan, so we manually create
-    the ARQ pool and attach it to app.state — mirroring exactly what the
-    lifespan does in production.  This keeps Motor + Redis on the same event
-    loop as _init_connections while still giving the upload endpoint its pool.
-    """
-    from app.main import app
-
-    # Create the ARQ pool that the upload endpoint expects on app.state.
-    arq_pool = await arq.connections.create_pool(get_redis_settings())
-    app.state.arq_pool = arq_pool
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        yield ac
-
-    await arq_pool.aclose()

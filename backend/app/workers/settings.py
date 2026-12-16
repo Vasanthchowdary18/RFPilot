@@ -17,15 +17,9 @@ lifespan only opens them for the web process.
 
 from typing import Any
 
-import arq.connections
-
-from app.config import settings
 from app.db import mongo, redis
+from app.db.redis import get_arq_redis_settings
 from app.workers.tasks import generate_report, ingest_document
-
-
-def get_redis_settings() -> arq.connections.RedisSettings:
-    return arq.connections.RedisSettings.from_dsn(settings.redis_url)
 
 
 async def on_startup(ctx: dict[str, Any]) -> None:
@@ -44,7 +38,7 @@ class WorkerSettings:
     # ARQ only runs functions listed here; an enqueued job whose name is not
     # registered fails with "function not found".
     functions: list[Any] = [ingest_document, generate_report]
-    redis_settings = get_redis_settings()
+    redis_settings = get_arq_redis_settings()
     max_jobs = 4
     job_timeout = 600
     on_startup = on_startup
