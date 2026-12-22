@@ -4,6 +4,12 @@ RFPilot helps IT presales teams review tender PDFs. Upload a text-based PDF, sea
 
 **[Open RFPilot](https://rfpilot-livid.vercel.app)** ? [Sample tender PDF](frontend/public/samples/cloud.pdf) ? [Retrieval walkthrough video](docs/retrieval-demo.mp4)
 
+## Watch RFPilot in 15 seconds
+
+[![Play the 15-second RFPilot walkthrough](docs/rfpilot-walkthrough-preview.jpg)](docs/rfpilot-walkthrough.mp4)
+
+[Watch the video](docs/rfpilot-walkthrough.mp4) to see a live tender upload and analysis request, followed by review and approval of a sample report.
+
 ## Review your first tender
 
 1. Download the sample tender above and create your own account in RFPilot. The free Render backend can take about a minute to wake after inactivity.
