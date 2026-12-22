@@ -44,6 +44,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         redis_pool=app.state.arq_pool,
         handle_signals=False,
         max_jobs=WorkerSettings.max_jobs,
+        poll_delay=WorkerSettings.poll_delay,
         job_timeout=WorkerSettings.job_timeout,
     )
 
@@ -83,7 +84,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.web_origin.rstrip("/")],
-    allow_methods=["GET", "POST", "PUT"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
