@@ -2,7 +2,28 @@
 
 RFPilot helps IT presales teams review tender PDFs. Upload a text-based PDF, search ranked passages, save a bidder profile, generate a draft and review it before approval. The report covers eligibility, technical scope, dates, required documents and risks.
 
-[Status and limits](docs/PROJECT_STATUS.md) | [Retrieval walkthrough](docs/retrieval-demo.mp4)
+**[Open RFPilot](https://rfpilot-livid.vercel.app)** ? [Sample tender PDF](frontend/public/samples/cloud.pdf) ? [Retrieval walkthrough video](docs/retrieval-demo.mp4)
+
+## Review your first tender
+
+1. Download the sample tender above and create your own account in RFPilot. The free Render backend can take about a minute to wake after inactivity.
+2. Select **New tender**, upload the PDF and wait for indexing to finish.
+3. Select **Generate bid analysis**. In the Harbor City sample, check the technical scope for the migration of 64 applications and compare the cited pages with the PDF.
+4. Open **Chat & compliance** to inspect the evidence. Return to **Report**, select **Approve Report** and refresh to see the saved approval.
+
+## How it works
+
+```mermaid
+flowchart LR
+    UI["React on Vercel"] -->|HTTPS| API["FastAPI on Render"]
+    API --> DB["MongoDB Atlas and GridFS"]
+    API --> Q["Redis job queue"]
+    Q --> W["ARQ worker on Render"]
+    W --> DB
+    W --> A["LangGraph report workflow"]
+    A --> S["Atlas keyword and vector search"]
+    A --> L["Gemini or Groq"]
+```
 
 ## Local setup
 
@@ -49,7 +70,9 @@ To use this alternate container for the app, set MONGODB_URL to mongodb://127.0.
 
 ## Deployment
 
-render.yaml defines the API and static site. Set WEB_ORIGIN on the API to the frontend origin and VITE_API_URL on the frontend to the API origin before building. Supply the database, Redis and provider settings through the hosting environment. Create the two search indexes on the intended database and check /api/v1/health. Verify a full upload, report, review and approval before sharing the site. Hosting and model resource limits have not been verified.
+Vercel builds the frontend using the root `vercel.json`. Render runs FastAPI and its embedded worker. Both use the `main` branch. Set `WEB_ORIGIN` on Render to the production frontend origin and `VITE_API_URL` in the frontend build to the HTTPS API origin. Configure database and model credentials in Render's private environment settings. [Backend health](https://rfpilot-api-vasanth-1826.onrender.com/api/v1/health)
+
+Production verification covered account isolation, PDF indexing, cited retrieval, AI report generation and approval that persisted after refreshing the browser.
 
 ## Stack
 
@@ -92,18 +115,6 @@ MODEL_RATES={}
 
 Restart the API and any standalone worker after configuring. Use the server origin without a path. Export uses OTLP/HTTP JSON with Basic authentication. Each logical call sends a generation span. Use HTTPS for remote servers. MODEL_RATES maps the exact model name shown in AI activity to a pair of USD prices per million input and output tokens. Leave it empty if rates are unknown. Estimates exclude cached-token discounts, quota adjustments and provider-specific charges. No Langfuse server or paid account is provisioned.
 
+## Free hosting configuration
 
-## Free backend staging
-
-Keep the portfolio on its existing URL until a separate staging service passes
-a cold start, PDF upload, cited search, report generation and a two-account
-isolation test. Use a separate database and Redis instance for staging.
-Set WEB_ORIGIN to the exact HTTPS frontend origin and VITE_API_URL to the API
-origin. Supply secrets through the hosting dashboard. Use only providers with
-free quotas and no paid overages. AI_CALLS_PER_DAY counts logical model calls
-and does not include provider retries.
-
-The free Render configuration sets ENABLE_RERANKER=false. Results keep the
-combined vector and keyword order. Citation scores then reflect reciprocal
-rank fusion. Local runs default to cross-encoder reranking. Check retrieval
-quality and peak memory on the host before switching traffic.
+The hosted backend uses `ENABLE_RERANKER=false` to reduce memory use. It orders passages by combining vector and keyword rankings with reciprocal rank fusion. Local runs enable cross-encoder reranking by default. `AI_CALLS_PER_DAY` limits logical model calls and excludes provider retries.
