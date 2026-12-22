@@ -20,20 +20,19 @@ Week 5 addition: /stream SSE endpoint + REPORT_LIMITER rate limit.
 import asyncio
 import json
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from bson import ObjectId
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
-from jose import JWTError
+from pydantic import BaseModel, Field
 
 from app.api.v1.deps import get_current_user
-from app.core.errors import AppError, NotFoundError, UnauthorizedError
+from app.core.errors import AppError, NotFoundError
 from app.core.rate_limit import REPORT_LIMITER
-from app.core.security import decode_token
 from app.db.mongo import get_db
 from app.db.repositories.document_repo import DocumentRepository
 from app.db.repositories.report_repo import ReportRepository
-from app.db.repositories.user_repo import UserRepository
 from app.schemas.report import ReportRequest, ReportStatusResponse
 
 router = APIRouter(prefix="/reports")
@@ -86,33 +85,10 @@ async def create_report(
     return ReportStatusResponse(report_id=report_id, doc_id=body.doc_id, status="queued")
 
 
-async def _get_user_from_token(token: str) -> dict[str, Any]:
-    """Resolve a raw JWT string to a user document.
-
-    Used by the SSE endpoint because browser EventSource cannot send custom
-    headers, so the access token is passed as a query param instead.
-    """
-    try:
-        payload = decode_token(token)
-    except JWTError as exc:
-        raise UnauthorizedError("Invalid or expired token.") from exc
-
-    if payload.get("type") != "access":
-        raise UnauthorizedError("Expected an access token.")
-
-    user_id: str = str(payload["sub"])
-    repo = UserRepository(get_db())
-    user = await repo.find_by_id(user_id)
-    if user is None:
-        raise UnauthorizedError("User not found.")
-    return user
-
-
 @router.get("/{report_id}/stream")
 async def stream_report_progress(
     report_id: str,
-    # EventSource can't send Authorization headers — token passed as ?token=
-    token: str = Query(..., description="Bearer access token (query param for EventSource)"),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> StreamingResponse:
     """SSE stream that pushes report status updates until a terminal state.
 
@@ -123,17 +99,16 @@ async def stream_report_progress(
         event: done
         data: {"report_id": "...", "status": "pending_review"}
 
-    The frontend EventSource closes on the 'done' event.
+    The frontend reader closes on the 'done' event.
     Uses a 2-second poll interval — cheap for MongoDB and low enough latency
     for a human watching a progress bar.
     """
-    current_user = await _get_user_from_token(token)
     user_id = str(current_user["_id"])
     db = get_db()
     repo = ReportRepository(db)
 
     async def _generate() -> AsyncGenerator[str, None]:
-        last_status: str | None = None
+        last_status = ""
         while True:
             doc = await repo.find(report_id, user_id)
             if doc is None:
@@ -144,14 +119,15 @@ async def stream_report_progress(
             status: str = doc["status"]
 
             # Send an event whenever status changes (or on first poll).
-            if status != last_status:
-                payload = json.dumps({"report_id": report_id, "status": status})
+            stage = (doc.get("checkpoint") or {}).get("next", "plan")
+            if status + stage != last_status:
+                payload = json.dumps({"report_id": report_id, "status": status, "stage": stage})
                 yield f"event: status\ndata: {payload}\n\n"
-                last_status = status
+                last_status = status + stage
 
             if status in _TERMINAL:
                 # Terminal state reached — send 'done' and close the stream.
-                payload = json.dumps({"report_id": report_id, "status": status})
+                payload = json.dumps({"report_id": report_id, "status": status, "stage": stage})
                 yield f"event: done\ndata: {payload}\n\n"
                 return
 
@@ -226,3 +202,127 @@ async def approve_report(
         citations=doc.get("citations", []),
         critic_iterations=doc.get("critic_iterations", 0),
     )
+
+
+@router.post("/{report_id}/retry", status_code=202)
+async def retry_report(
+    report_id: str, request: Request, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, str]:
+    user_id = str(current_user["_id"])
+    await REPORT_LIMITER.check(user_id)
+    repo = ReportRepository(get_db())
+    report = await repo.queue_retry(report_id, user_id)
+    if not report:
+        raise NotFoundError("Failed report")
+    try:
+        await request.app.state.arq_pool.enqueue_job(
+            "generate_report", report_id=report_id, user_id=user_id, doc_id=report["doc_id"]
+        )
+    except Exception:
+        await repo.set_failed(report_id, "Unable to enqueue retry")
+        raise
+    return {"status": "queued"}
+
+
+@router.get("")
+async def history(current_user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
+    db = get_db()
+    uid = str(current_user["_id"])
+    rows = (
+        await db["reports"]
+        .find({"user_id": uid}, {"doc_id": 1, "status": 1, "created_at": 1, "updated_at": 1})
+        .sort("_id", -1)
+        .limit(100)
+        .to_list(length=100)
+    )
+    ids = [ObjectId(row["doc_id"]) for row in rows if ObjectId.is_valid(row["doc_id"])]
+    names = {
+        str(file["_id"]): file["filename"]
+        async for file in db["pdfs.files"].find(
+            {"metadata.user_id": uid, "_id": {"$in": ids}}, {"filename": 1}
+        )
+    }
+    for row in rows:
+        row["report_id"] = str(row.pop("_id"))
+        row["name"] = names.get(row["doc_id"], "Tender PDF")
+    return rows
+
+
+async def _owned(report_id: str, uid: str) -> dict[str, Any]:
+    if not ObjectId.is_valid(report_id):
+        raise NotFoundError("Report")
+    report = await ReportRepository(get_db()).find(report_id, uid)
+    if not report:
+        raise NotFoundError("Report")
+    return report
+
+
+@router.get("/{report_id}/pdf")
+async def source_pdf(
+    report_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> Response:
+    uid = str(current_user["_id"])
+    doc_id = (await _owned(report_id, uid))["doc_id"]
+    repo = DocumentRepository(get_db())
+    if not await repo.belongs_to_user(doc_id, uid):
+        raise NotFoundError("Document")
+    return Response(
+        await repo.get_bytes(doc_id),
+        media_type="application/pdf",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/{report_id}/evidence")
+async def evidence(
+    report_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
+    uid = str(current_user["_id"])
+    report = await _owned(report_id, uid)
+    query = {
+        "user_id": uid,
+        "doc_id": report["doc_id"],
+        "chunk_id": {"$in": report.get("citations", [])},
+    }
+    fields = {"_id": 0, "chunk_id": 1, "page_start": 1, "page_end": 1, "text": 1}
+    sources = await get_db()["chunks"].find(query, fields).sort("page_start", 1).to_list(length=100)
+    return {
+        "sources": sources,
+        "checks": report.get("checks", []),
+        "revision": report.get("revision", 0),
+    }
+
+
+class Check(BaseModel):
+    requirement: str = Field(min_length=1, max_length=1500)
+    page: int = Field(ge=1, le=100000)
+    mandatory: bool
+    result: Literal["Review", "Met", "Gap"]
+    note: str = Field(max_length=500)
+
+
+class Matrix(BaseModel):
+    checks: list[Check] = Field(max_length=250)
+    revision: int = Field(ge=0)
+
+
+@router.put("/{report_id}/evidence")
+async def save_checks(
+    report_id: str, body: Matrix, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, int]:
+    uid = str(current_user["_id"])
+    await _owned(report_id, uid)
+    result = await get_db()["reports"].update_one(
+        {
+            "_id": ObjectId(report_id),
+            "user_id": uid,
+            "status": "pending_review",
+            "revision": body.revision if body.revision else {"$in": [None, 0]},
+        },
+        {"$set": {"checks": [row.model_dump() for row in body.checks]}, "$inc": {"revision": 1}},
+    )
+    if not result.matched_count:
+        raise AppError(
+            "STALE", "Review changed or locked. Refresh before editing.", status_code=409
+        )
+    return {"revision": body.revision + 1}

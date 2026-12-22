@@ -48,3 +48,15 @@ frontend/dist/
 # Claude Code (local AI assistant files, not part of the project)
 CLAUDE.md
 .claude/
+
+.build/
+
+# Local credentials and private account reports
+.env.*
+!.env.example
+.vercel/
+*.pem
+*.key
+*.p12
+docs/ITSM-account-check.md
+docs/RFP-ITSM-account-2.md

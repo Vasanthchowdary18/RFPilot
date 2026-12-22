@@ -10,37 +10,14 @@
  */
 
 import { ChangeEvent, DragEvent, useRef, useState } from "react";
+import DocumentTools from "../DocumentTools";
+import {inDemo} from "../demoSession";
 import { useNavigate } from "react-router-dom";
 import { createReport, pollJob, uploadDocument } from "../api";
 
 type Stage = "idle" | "uploading" | "ingesting" | "queuing" | "error";
 
-const s: Record<string, React.CSSProperties> = {
-  page: { minHeight: "100vh", padding: "40px 20px", maxWidth: 600, margin: "0 auto" },
-  nav: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 40 },
-  h1: { fontSize: 22, fontWeight: 700, margin: 0 },
-  logout: { background: "none", border: "1px solid #e2e8f0", borderRadius: 6, padding: "6px 14px", cursor: "pointer" },
-  drop: (over: boolean): React.CSSProperties => ({
-    border: `2px dashed ${over ? "#6366f1" : "#cbd5e1"}`,
-    borderRadius: 12, padding: 48, textAlign: "center", cursor: "pointer",
-    background: over ? "#eef2ff" : "#fff", transition: "all 0.2s",
-  }),
-  icon: { fontSize: 40, marginBottom: 12 },
-  hint: { color: "#64748b", fontSize: 14, marginTop: 8 },
-  bar: { height: 8, background: "#e2e8f0", borderRadius: 4, margin: "24px 0", overflow: "hidden" },
-  fill: (pct: number): React.CSSProperties => ({
-    height: "100%", background: "#6366f1", borderRadius: 4,
-    width: `${pct}%`, transition: "width 0.4s ease",
-  }),
-  status: { textAlign: "center", color: "#475569", fontSize: 15 },
-  err: { background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: 16, color: "#b91c1c" },
-  btn: {
-    display: "block", width: "100%", marginTop: 24, padding: "14px 0",
-    background: "#6366f1", color: "#fff", border: "none", borderRadius: 8,
-    fontSize: 16, fontWeight: 600, cursor: "pointer",
-  },
-};
-
+import {Frame,Tracker} from "../Frame";
 export default function UploadPage() {
   const nav = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -52,14 +29,8 @@ export default function UploadPage() {
   const [docId, setDocId] = useState("");
   const [error, setError] = useState("");
 
-  function logout() {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refresh_token");
-    nav("/auth");
-  }
-
   async function processFile(file: File) {
-    if (!file.name.endsWith(".pdf")) {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
       setError("Only PDF files are supported.");
       return;
     }
@@ -74,12 +45,12 @@ export default function UploadPage() {
       setDocId(doc_id);
       setProgress(30);
       setStage("ingesting");
-      setStatusMsg("Parsing and embedding chunks…");
+      setStatusMsg(inDemo()?"Indexing local passages…":"Parsing and embedding chunks…");
 
       // Poll the job every 5 s until done or failed.
       let done = false;
       while (!done) {
-        await new Promise((r) => setTimeout(r, 5000));
+        await new Promise((r) => setTimeout(r, inDemo()?350:5000));
         const job = await pollJob(job_id);
         if (job.status === "done") {
           setProgress(90);
@@ -120,51 +91,33 @@ export default function UploadPage() {
       const { report_id } = await createReport(docId);
       nav(`/report/${report_id}`);
     } catch (err) {
-      setStage("error");
+      setStage("ingesting");
       setError((err as Error).message);
     }
   }
 
   return (
-    <div style={s.page}>
-      <nav style={s.nav}>
-        <h1 style={s.h1}>RFPilot</h1>
-        <button style={s.logout} onClick={logout}>Logout</button>
-      </nav>
-
-      {stage === "idle" || stage === "error" ? (
-        <div
-          style={s.drop(over)}
-          onClick={() => inputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-          onDragLeave={() => setOver(false)}
-          onDrop={onDrop}
-        >
-          <div style={s.icon}>📄</div>
-          <strong>Drop your RFP PDF here</strong>
-          <p style={s.hint}>or click to browse — max 50 MB</p>
-          <input ref={inputRef} type="file" accept=".pdf" style={{ display: "none" }} onChange={onFileChange} />
-        </div>
-      ) : (
-        <div style={{ background: "#fff", borderRadius: 12, padding: 32, boxShadow: "0 2px 12px #0001" }}>
-          <strong style={{ fontSize: 15 }}>📄 {fileName}</strong>
-          <div style={s.bar}>
-            <div style={s.fill(progress)} />
-          </div>
-          <p style={s.status}>{statusMsg}</p>
-          {progress === 100 && (
-            <button style={s.btn} onClick={generateReport} disabled={stage === "queuing"}>
-              {stage === "queuing" ? "Queuing…" : "Generate Bid Analysis Report"}
-            </button>
-          )}
-        </div>
-      )}
-
-      {error && (
-        <div style={{ ...s.err, marginTop: 20 }}>
-          <strong>Error:</strong> {error}
-        </div>
-      )}
-    </div>
+    <Frame title="New tender">
+      <p className="eyebrow">DOCUMENT INTAKE</p><h1>Upload a tender</h1>
+      <p className="lead">Start with the tender PDF. Review the extracted text before generating a bid report.</p>
+      {stage==="idle"||stage==="error"?<section className="intake">
+      {inDemo()&&<p>Try a text PDF up to 10 MB or <button onClick={async()=>{
+        try {
+          const response=await fetch("/samples/cloud.pdf");
+          if(!response.ok) throw Error();
+          await processFile(new File([await response.blob()],"Cloud migration.pdf",{type:"application/pdf"}));
+        } catch {setError("Unable to load the sample PDF. Please try again.")}
+      }}>Use sample PDF</button></p>}
+      <button className={"drop "+(over?"over":"")} onClick={()=>inputRef.current?.click()} onDragOver={e=>{e.preventDefault();setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={onDrop}>
+      <svg width="70" height="70" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2.6"><rect width="64" height="64" rx="19" fill="#dbf6ee" stroke="none"/><path d="M18 43v6h28v-6M32 40V16m-10 10 10-10 10 10"/></svg>
+      <b>Drop your tender PDF here</b><span>PDF files up to {inDemo()?10:50} MB</span><strong className="primary">Browse files</strong></button>
+      <input ref={inputRef} type="file" accept=".pdf" hidden onChange={onFileChange}/>
+      <div className="steps"><b>01 / Upload</b><b>02 / Index passages</b><b>03 / Review analysis</b></div></section>:
+      <section className="intake"><div className="file"><small>PDF</small><b>{fileName}</b></div>
+      <Tracker active={progress===100?2:stage==="uploading"?0:1} steps={["Upload document","Extract and index passages"]} label={statusMsg}/>
+      {progress===100&&<button className="primary" onClick={generateReport} disabled={stage==="queuing"}>{stage==="queuing"?"Preparing report...":"Generate bid analysis"}</button>}</section>}
+      {error&&<p role="alert" className="notice">{error}</p>}
+      {progress===100&&<DocumentTools docId={docId}/>}
+    </Frame>
   );
 }

@@ -8,7 +8,12 @@ them into the final report_md.
 from typing import TypedDict
 
 
-class ReportState(TypedDict):
+class Plan(TypedDict, total=False):
+    company: str
+    evidence: str
+
+
+class ReportState(Plan):
     # ── Inputs (set once at graph entry) ─────────────────────────────────────
     doc_id: str
     user_id: str

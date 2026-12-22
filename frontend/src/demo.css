@@ -1,0 +1,60 @@
+.demo,.entry{--ink:#102e43;--pine:#096959;color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;line-height:1.5}
+.demo.shell{background:linear-gradient(140deg,#eaf4f3,transparent 48%),#f5f7fa}
+.demo.shell aside,.entry>section{background:radial-gradient(ellipse at 10% 100%,#135459,transparent 64%),#10293f}
+.demo.shell aside{position:sticky;top:0;height:100vh}
+.demo.shell aside a{margin:0;justify-content:start;border:0;align-items:center;font-size:15px}
+.demo.shell aside a[aria-current]{color:#89f4cf;background:#ffffff16;box-shadow:inset 3px 0 #70e6c0}
+.demo.shell aside a.add{border:1px solid #ffffff36;margin-top:26px;justify-content:center}
+.demo.shell aside .exit{margin-top:auto}
+.demo .desk{max-width:1160px;padding:26px clamp(18px,5vw,72px) 70px;min-width:0}
+.demo .desk header{justify-content:space-between;font-size:14px;color:#50677a;border-bottom:1px solid #cedfe3;padding-bottom:20px;margin-bottom:38px}
+.demo .desk header a,.demo button.primary,.entry .primary,.demo .primary{display:inline-block;background:#096959;color:white;border:0;border-radius:10px;padding:12px 20px;font-weight:600;box-shadow:0 4px 10px #10493d16}
+.demo button.primary:hover,.entry .primary:hover,.demo .desk header a:hover{background:#06493f;color:white}
+.demo button,.entry button,.demo a{transition:background .2s,transform .2s,box-shadow .2s}
+.demo .metrics button:hover,.demo .bid:hover,.primary:hover{transform:translateY(-2px)}
+.demo .desk>h1{letter-spacing:-1.6px;font-size:clamp(30px,3vw,43px);margin:4px 0 20px;line-height:1.2}
+.demo .desk>section{box-shadow:0 10px 28px #0d354408;border-color:#dbe6ec;border-radius:20px;animation:arrive .28s ease-out}
+.demo .lead,.entry p{color:#536b7f;line-height:1.7}
+.demo .intake{padding:clamp(14px,3vw,36px)}
+.demo .drop{background:radial-gradient(#dbe9e8 1px,transparent 1px) 0 0/17px 17px,#f6fcfa;display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;padding:clamp(30px,6vw,76px) 12px;border:2px dashed #88c2b5;border-radius:16px;color:#106355}
+.demo .drop:is(.over,:hover){background:#e1faf1;border-color:#09795f}
+.drop b{font-size:22px;color:#152f46}.drop span{color:#566d79}.drop .primary{margin-top:12px}
+.steps,.file,.phase,.tools,.tabs{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.steps{justify-content:space-around;color:#526b7c;font-size:14px;margin:26px 0 0}
+.file{flex-wrap:nowrap;border-bottom:1px solid #dae4ea;padding-bottom:22px}
+.file small{background:#ffede9;color:#9f3726;padding:12px 9px;border-radius:9px;font-weight:700}
+.file b,.paper,.demo article,.demo .bid{min-width:0;overflow-wrap:anywhere}
+.tracker{display:grid;grid-template-columns:minmax(165px,34%) 1fr;align-items:center;gap:clamp(18px,4vw,50px);padding:32px 0}
+.scan{display:grid;justify-items:center;gap:12px;background:linear-gradient(135deg,#e6f8f1,#eff6ff);padding:36px 0;border-radius:16px;color:#126354;font-variant-numeric:tabular-nums}
+.beam{animation:scan 1.8s ease-in-out infinite alternate}
+.tracker small,.entry small{font-weight:700;letter-spacing:2px;font-size:11px;color:#127662}
+.tracker h2{margin:6px 0 18px;font-size:23px}
+.phase{font-size:14px;color:#677888;margin:10px 0;flex-wrap:nowrap}
+.phase i{display:grid;place-items:center;border-radius:50%;background:#edf1f5;font:600 12px "Segoe UI";flex:0 0 27px;height:27px}
+.phase.current{font-weight:700;color:#086f5c}.current i{background:#096959;color:white;animation:pulse 1.6s infinite}.past i{background:#d4f5e9;color:#07765b}
+.tabs{border-bottom:1px solid #d6e4e7;padding-bottom:14px;margin-bottom:18px;gap:6px}
+.tabs button{border:0;font-weight:600;font-size:14px}.tabs button[aria-pressed=true]{background:#d9f6ed;color:#07554a}
+.tools{justify-content:end;font-size:14px}.paper{max-width:800px;margin:auto;line-height:1.8;padding:12px}
+.paper h2{border-top:1px solid #e2ebf0;padding-top:20px;margin-top:30px}
+.paper blockquote{background:#fff6dc;border-left:4px solid #eab354;margin:10px 0;padding:8px 18px}
+.notice{padding:14px;background:#fff0eb;border-radius:10px;color:#942b19;margin:16px 0;overflow-wrap:anywhere}
+.entry{min-height:100vh;display:grid;grid-template-columns:46% 1fr;background:white}
+.entry>section{display:flex;flex-direction:column;justify-content:space-between;color:white;padding:clamp(32px,6vw,100px)}
+.entry .brand{margin:0 0 50px}.entry>section h1{font-size:clamp(38px,4.1vw,70px);line-height:1.12;letter-spacing:-2px;margin:18px 0}
+.entry em,.entry>section small{font-style:normal;color:#7ceacc}.entry>section p{color:#c4d8e3;max-width:400px}
+.sample{margin-top:38px;background:#ffffff0c;border:1px solid #ffffff29;border-radius:18px;padding:24px;max-width:440px}
+.sample div{display:flex;gap:14px;padding-top:14px;font-weight:500}.sample span,.sample b{color:#7fe1ca}.sample b{margin-left:auto}
+.entry form{width:min(400px,85%);margin:auto;padding:40px 0}
+.entry h1{letter-spacing:-1px;margin:10px 0;font-size:34px}.entry p{margin:6px 0 26px}
+.entry label{display:block;font-size:14px;font-weight:600;margin-top:16px}
+.entry input{width:100%;padding:14px;border:1px solid #bfced7;border-radius:10px;font:400 16px "Segoe UI";margin-top:6px}
+.entry button{background:none;border:none;color:#086552;font-weight:650;padding:0}
+.entry .primary{width:100%;margin:24px 0 16px;padding:15px}
+.entry form p:last-child{text-align:center;font-size:14px}
+.pass{position:relative}.pass input{padding-right:72px}.pass button{position:absolute;right:14px;top:21px}
+:focus-visible{outline:3px solid #1ba08e;outline-offset:3px}
+@keyframes scan{to{transform:translateY(80px)}}@keyframes pulse{50%{box-shadow:0 0 0 6px #5bc2ae3a}}@keyframes arrive{from{opacity:.3;transform:translateY(6px)}}
+@media(max-width:820px){.demo.shell aside{height:auto;position:static;align-items:center;gap:5px}.demo.shell aside a{display:flex;padding:7px;font-size:13px}.demo.shell aside .add,.demo.shell aside small{display:none}.demo.shell aside .exit{margin:0;padding:6px}.demo .desk header{margin-bottom:22px}.entry{display:block}.entry>section{padding:22px}.entry>section>div:last-child{display:none}.entry .brand{margin:0}}
+@media(max-width:620px){.tracker{grid-template-columns:1fr}.scan{padding:12px}.scan svg{width:90px}.steps{justify-content:start}.demo.shell aside a svg{display:none}.demo .desk>section{padding:14px}.demo .metrics{grid-template-columns:1fr 1fr}.demo .desk header a{padding:8px}.paper{padding:0}.demo .review{padding:10px}}
+@media(prefers-reduced-motion:reduce){.demo *{animation:none!important;transition:none!important}}
+@media print{.demo.shell{display:block}.demo.shell aside,.demo header,.tabs,.tools,.demo .eyebrow{display:none}.demo .desk,.demo .paper{padding:0;max-width:none}}

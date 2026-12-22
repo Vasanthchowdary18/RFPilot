@@ -22,16 +22,16 @@ async def health() -> JSONResponse:
     try:
         await get_db().command("ping")
         checks["mongo"] = "ok"
-    except Exception as exc:
-        checks["mongo"] = f"error: {exc}"
+    except Exception:
+        checks["mongo"] = "unavailable"
         ok = False
 
     # ── Redis ping ────────────────────────────────────────────────────────────
     try:
         await get_redis().ping()
         checks["redis"] = "ok"
-    except Exception as exc:
-        checks["redis"] = f"error: {exc}"
+    except Exception:
+        checks["redis"] = "unavailable"
         ok = False
 
     return JSONResponse(

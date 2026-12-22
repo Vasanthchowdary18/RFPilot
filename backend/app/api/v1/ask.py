@@ -97,7 +97,13 @@ async def ask(
 
     # ── 7. Build response ─────────────────────────────────────────────────────
     # Use reranked scores (from child) on the parent for citation.
-    score_map = {c.get("parent_id", c["chunk_id"]): c.get("rerank_score", 0.0) for c in reranked}
+    score_map: dict[str, float] = {}
+    for child in reranked:
+        # Reranked children are best first. Preserve each parent's highest score.
+        score_map.setdefault(
+            child.get("parent_id") or child["chunk_id"],
+            child.get("rerank_score", child.get("rrf_score", 0.0)),
+        )
 
     chunks_out = [
         ChunkResult(

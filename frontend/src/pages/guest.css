@@ -1,0 +1,7 @@
+﻿.entry .guestCard {margin-top:18px;padding:18px;border:1px solid #bfddd7;border-radius:14px;background:#f1faf7}
+.guestCard dl {display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:12px 0;font-size:14px}
+.guestCard dd {margin:0;font-weight:600;overflow-wrap:anywhere;user-select:all}
+.entry .guestCard button,.guest section button {background:white;border:1px solid #096959;border-radius:9px;color:#096959;padding:10px 16px;font-weight:650;cursor:pointer}
+.entry .guestCard button {width:100%;margin:0}
+.guestCard span {display:block;font-size:12px;color:#496775;margin-top:9px}
+.demoInfo {background:#eeecff;color:#413880;padding:12px 16px;border-radius:10px;font-size:14px;line-height:1.5}

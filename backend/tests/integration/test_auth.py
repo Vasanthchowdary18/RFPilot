@@ -129,3 +129,19 @@ async def test_refresh_with_invalid_token_returns_401(client: AsyncClient) -> No
         json={"refresh_token": "not.a.real.token"},
     )
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_returning_login_and_independent_sessions(client: AsyncClient) -> None:
+    url = "/api/v1/auth/"
+    details = {**SIGNUP_PAYLOAD, "email": "Returning.User@example.com"}
+    first = await client.post(url + "signup", json=details)
+    assert first.status_code == 201
+    details["email"] = " returning.user@EXAMPLE.COM "
+    assert (await client.post(url + "signup", json=details)).status_code == 409
+    second = await client.post(url + "login", json=details)
+    assert second.status_code == 200
+    for session in (first, second):
+        body = {"refresh_token": session.json()["refresh_token"]}
+        assert (await client.post(url + "refresh", json=body)).status_code == 200
+        assert (await client.post(url + "refresh", json=body)).status_code == 401

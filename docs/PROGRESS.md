@@ -2,6 +2,10 @@
 
 ---
 
+## 17 December 2026 | Local verification
+
+[Current release status](PROJECT_STATUS.md) supersedes earlier completion labels. The frontend build passes. The backend has 72 tests. Retrieval on a five-question synthetic tender scored 5/5 at rank five with MRR 0.90. New CI jobs exercise the frontend build and synthetic evaluation. Historical entries below describe older versions, including the replaced query-token streaming flow.
+
 ## Weeks 7–8 — Frontend, Deploy, Demo
 **Status:** Complete
 **Goal:** React + Vite frontend; Render deploy config; demo seed script; CI eval gate.

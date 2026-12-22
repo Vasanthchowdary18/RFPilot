@@ -10,6 +10,7 @@ name = "rfpilot-backend"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
+    "httpx>=0.27.0",
     # Web
     "fastapi[standard]>=0.111.0",
     "uvicorn[standard]>=0.29.0",
@@ -17,9 +18,11 @@ dependencies = [
     "pydantic-settings>=2.2.0",
     # Database
     "motor>=3.4.0",          # async MongoDB driver
-    "redis[hiredis]>=5.0.0", # async Redis; hiredis is a C parser (faster)
+    "redis[hiredis]>=5.0.0,<6", # compatible with ARQ 0.28
+    "tenacity>=8.2.3,<9.2",    # compatible with Google GenAI
     # Auth
     "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.0,<5",
     "python-jose[cryptography]>=3.3.0",
     # Logging
     "structlog>=24.1.0",

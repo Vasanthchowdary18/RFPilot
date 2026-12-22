@@ -14,18 +14,9 @@ Returns a list of dicts with chunk fields + `vector_score` (cosine similarity).
 
 from typing import Any
 
-from fastembed import TextEmbedding
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-_embedder: TextEmbedding | None = None
-
-
-def _get_embedder() -> TextEmbedding:
-    global _embedder
-    if _embedder is None:
-        _embedder = TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
-    return _embedder
-
+from app.ingestion.embedder import embed_query
 
 # Number of candidates Atlas examines before returning top-k results.
 # Higher = more accurate but slower. 150 is a good balance for small collections.
@@ -44,9 +35,7 @@ async def vector_search(
     import asyncio
 
     loop = asyncio.get_event_loop()
-    query_vector: list[float] = await loop.run_in_executor(
-        None, lambda: list(_get_embedder().embed([query]))[0].tolist()
-    )
+    query_vector: list[float] = await loop.run_in_executor(None, embed_query, query)
 
     pipeline = [
         {

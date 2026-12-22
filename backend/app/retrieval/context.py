@@ -38,7 +38,14 @@ async def expand_to_parents(
         # Chunks have no parent_id — return as-is (shouldn't happen in normal flow).
         return child_chunks
 
-    cursor = db["chunks"].find({"chunk_id": {"$in": parent_ids}, "is_parent": True})
+    cursor = db["chunks"].find(
+        {
+            "chunk_id": {"$in": parent_ids},
+            "is_parent": True,
+            "user_id": child_chunks[0]["user_id"],
+            "doc_id": child_chunks[0]["doc_id"],
+        }
+    )
     parents_raw = await cursor.to_list(length=len(parent_ids))
 
     # Re-order parents to match the order of parent_ids (preserves rerank order).

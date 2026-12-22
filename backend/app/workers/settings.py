@@ -17,6 +17,7 @@ lifespan only opens them for the web process.
 
 from typing import Any
 
+from app.config import settings
 from app.db import mongo, redis
 from app.db.redis import get_arq_redis_settings
 from app.workers.tasks import generate_report, ingest_document
@@ -39,7 +40,7 @@ class WorkerSettings:
     # registered fails with "function not found".
     functions: list[Any] = [ingest_document, generate_report]
     redis_settings = get_arq_redis_settings()
-    max_jobs = 4
+    max_jobs = 1 if settings.production else 4
     job_timeout = 600
     on_startup = on_startup
     on_shutdown = on_shutdown

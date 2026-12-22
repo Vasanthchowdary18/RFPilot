@@ -9,66 +9,34 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import DocumentTools from "../DocumentTools";
+import Review, { download } from "../Review";
 import ReactMarkdown from "react-markdown";
-import { approveReport, getReport, streamReportProgress } from "../api";
+import {
+  request,
+  approveReport,
+  getReport,
+  streamReportProgress,
+} from "../api";
 
-type Status = "queued" | "running" | "pending_review" | "approved" | "failed" | string;
+type Status =
+  | "queued"
+  | "running"
+  | "pending_review"
+  | "approved"
+  | "failed"
+  | string;
 
-const STATUS_LABEL: Record<string, string> = {
-  queued: "⏳ Queued",
-  running: "🤖 Agents working…",
-  pending_review: "✅ Ready for review",
-  approved: "🎉 Approved",
-  failed: "❌ Failed",
-};
-
-const STATUS_COLOR: Record<string, string> = {
-  queued: "#f1f5f9",
-  running: "#eff6ff",
-  pending_review: "#f0fdf4",
-  approved: "#ecfdf5",
-  failed: "#fef2f2",
-};
-
-const s: Record<string, React.CSSProperties> = {
-  page: { minHeight: "100vh", padding: "40px 20px", maxWidth: 860, margin: "0 auto" },
-  nav: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 32 },
-  h1: { fontSize: 22, fontWeight: 700, margin: 0 },
-  back: { background: "none", border: "1px solid #e2e8f0", borderRadius: 6, padding: "6px 14px", cursor: "pointer" },
-  badge: (status: string): React.CSSProperties => ({
-    display: "inline-block", padding: "6px 14px", borderRadius: 20, fontSize: 14,
-    fontWeight: 600, background: STATUS_COLOR[status] ?? "#f8fafc", marginBottom: 24,
-  }),
-  spinner: {
-    width: 40, height: 40, border: "4px solid #e2e8f0", borderTopColor: "#6366f1",
-    borderRadius: "50%", animation: "spin 1s linear infinite", margin: "40px auto",
-  },
-  mdWrap: {
-    background: "#fff", borderRadius: 12, padding: 40,
-    boxShadow: "0 2px 12px #0001", lineHeight: 1.7,
-  },
-  approveBtnWrap: { display: "flex", justifyContent: "flex-end", marginTop: 32 },
-  approveBtn: {
-    padding: "12px 32px", background: "#16a34a", color: "#fff", border: "none",
-    borderRadius: 8, fontSize: 16, fontWeight: 600, cursor: "pointer",
-  },
-  err: { background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: 16, color: "#b91c1c" },
-};
-
-// Keyframes injected once into the document head.
-if (!document.getElementById("rfp-spin")) {
-  const style = document.createElement("style");
-  style.id = "rfp-spin";
-  style.textContent = "@keyframes spin { to { transform: rotate(360deg); } }";
-  document.head.appendChild(style);
-}
-
+import {Frame,Tracker} from "../Frame";
 export default function ReportPage() {
   const { reportId } = useParams<{ reportId: string }>();
-  const nav = useNavigate();
+  const [tab,setTab]=useState("Report");
   const cleanupRef = useRef<(() => void) | null>(null);
 
+  const [docId, setDocId] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [stage, setStage] = useState("plan");
   const [status, setStatus] = useState<Status>("queued");
   const [reportMd, setReportMd] = useState("");
   const [criticIterations, setCriticIterations] = useState(0);
@@ -81,19 +49,24 @@ export default function ReportPage() {
     // Subscribe to SSE stream for live status updates.
     const cleanup = streamReportProgress(
       reportId,
-      (s) => setStatus(s),
+      (s, step) => {
+        setStatus(s);
+        setStage(step);
+      },
       async (finalStatus) => {
         setStatus(finalStatus);
         // Fetch the full report once terminal.
         try {
           const report = await getReport(reportId);
+          setDocId(report.doc_id);
           setReportMd(report.report_md ?? "");
           setCriticIterations(report.critic_iterations ?? 0);
           if (report.error) setError(report.error);
         } catch (e) {
           setError((e as Error).message);
         }
-      }
+      },
+      setError,
     );
     cleanupRef.current = cleanup;
     return () => cleanup();
@@ -113,50 +86,61 @@ export default function ReportPage() {
   }
 
   return (
-    <div style={s.page}>
-      <nav style={s.nav}>
-        <h1 style={s.h1}>Bid Analysis Report</h1>
-        <button style={s.back} onClick={() => nav("/upload")}>← New Upload</button>
-      </nav>
-
-      <div style={s.badge(status)}>{STATUS_LABEL[status] ?? status}</div>
-      {criticIterations > 0 && (
-        <p style={{ color: "#64748b", fontSize: 13, marginTop: -16, marginBottom: 16 }}>
-          Critic ran {criticIterations} iteration{criticIterations > 1 ? "s" : ""}
-        </p>
-      )}
-
-      {/* Loading spinner while agents are running */}
-      {(status === "queued" || status === "running") && (
-        <div>
-          <div style={s.spinner} />
-          <p style={{ textAlign: "center", color: "#64748b" }}>
-            The agent team is analysing your RFP — this takes ~60–120 s.
-          </p>
-        </div>
-      )}
-
-      {/* Markdown report once available */}
-      {reportMd && (
-        <div style={s.mdWrap}>
-          <ReactMarkdown>{reportMd}</ReactMarkdown>
+    <Frame title="Bid analysis">
+      <p className="eyebrow">TENDER REVIEW</p><h1>Bid analysis</h1>
+      {reportMd&&<p className="lead">{status==="approved"?"Approved":"Ready for review"} &middot; {criticIterations} review round(s)</p>}
+      {!error&&(status==="queued"||status==="running")&&<section><Tracker
+        steps={["Queue analysis","Plan searches","Check eligibility, scope, dates and risks","Verify evidence","Write the report","Save findings"]}
+        active={status==="queued"?0:Math.max(1,["queued","plan","specialists","critic","writer","done"].indexOf(stage))}
+        label={status==="queued"?"Waiting for an available worker":"Analyzing your tender"}/>
+        <p className="lead">You can return to All bids while this runs. Progress is saved automatically.</p></section>}
+      {reportMd&&<section className="report">
+        <nav className="tabs">{["Report","Chat & compliance","Company & search"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+        <div hidden={tab!=="Company & search"}>{docId&&<DocumentTools docId={docId}/>}</div>
+        <div hidden={tab!=="Chat & compliance"}><Review id={reportId!} locked={status==="approved"} dirty={setDirty}/></div>
+        <div className="paper" hidden={tab!=="Report"}>
+        <div className="tools"><button onClick={()=>download("report.md",reportMd)}>Download Markdown</button><button onClick={()=>window.print()}>Print / Save PDF</button></div>
+          <ReactMarkdown skipHtml components={{ img: () => null }}>
+            {reportMd}
+          </ReactMarkdown>
 
           {status === "pending_review" && (
-            <div style={s.approveBtnWrap}>
-              <button style={s.approveBtn} onClick={handleApprove} disabled={approving}>
+            <div className="tools">
+              <button
+                className="primary"
+                onClick={handleApprove}
+                disabled={approving || dirty}
+              >
                 {approving ? "Approving…" : "Approve Report"}
               </button>
             </div>
           )}
-        </div>
-      )}
+        </div></section>
+      }
 
+      {status === "failed" && (
+        <button
+          onClick={async () => {
+            try {
+              await request(`/api/v1/reports/${reportId}/retry`, {
+                method: "POST",
+              });
+              window.location.reload();
+            } catch (err) {
+              setError((err as Error).message);
+            }
+          }}
+        >
+          Retry from saved progress
+        </button>
+      )}
       {/* Error display */}
       {(error || status === "failed") && (
-        <div style={{ ...s.err, marginTop: 20 }}>
-          <strong>Error:</strong> {error || "Report generation failed. Check server logs."}
+        <div className="notice" role="alert">
+          <strong>Error:</strong>{" "}
+          {error || "Report generation failed. Check server logs."}
         </div>
       )}
-    </div>
+    </Frame>
   );
 }

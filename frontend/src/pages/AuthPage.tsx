@@ -1,108 +1,56 @@
-import { FormEvent, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { login, signup } from "../api";
+import {useState,FormEvent} from "react";
+import {useNavigate} from "react-router-dom";
+import {login,signup} from "../api";
+import {Brand} from "../Frame";
+import {clearDemo} from "../demoSession";
 
-const s: Record<string, React.CSSProperties> = {
-  page: { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" },
-  card: {
-    background: "#fff", borderRadius: 12, padding: 40, width: 380,
-    boxShadow: "0 4px 24px #0001",
-  },
-  h1: { margin: "0 0 24px", fontSize: 24, fontWeight: 700, textAlign: "center" },
-  tabs: { display: "flex", marginBottom: 24, borderBottom: "2px solid #e2e8f0" },
-  tab: (active: boolean): React.CSSProperties => ({
-    flex: 1, padding: "10px 0", border: "none", background: "none", cursor: "pointer",
-    fontWeight: active ? 700 : 400, color: active ? "#6366f1" : "#64748b",
-    borderBottom: active ? "2px solid #6366f1" : "2px solid transparent",
-    marginBottom: -2,
-  }),
-  label: { display: "block", marginBottom: 6, fontSize: 14, fontWeight: 500 },
-  input: {
-    display: "block", width: "100%", padding: "10px 12px", marginBottom: 16,
-    border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 15,
-  },
-  btn: {
-    display: "block", width: "100%", padding: "12px 0", background: "#6366f1",
-    color: "#fff", border: "none", borderRadius: 8, fontSize: 16, fontWeight: 600,
-    cursor: "pointer",
-  },
-  err: { color: "#ef4444", fontSize: 14, marginTop: 12, textAlign: "center" },
-};
+const demoEmail="demo@rfpilot.example", demoPassword="Explore123!";
 
-export default function AuthPage() {
-  const nav = useNavigate();
-  const [mode, setMode] = useState<"login" | "signup">("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [companyName, setCompanyName] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      let tokens;
-      if (mode === "login") {
-        tokens = await login(email, password);
-      } else {
-        tokens = await signup(email, password, fullName, companyName);
-      }
-      localStorage.setItem("access_token", tokens.access_token);
-      localStorage.setItem("refresh_token", tokens.refresh_token);
-      nav("/upload");
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setLoading(false);
-    }
+const demoOnly = import.meta.env.MODE === "portfolio";
+export default function AuthPage(){
+ const nav=useNavigate();
+ const [create,mode]=useState(false),[visible,show]=useState(demoOnly),[busy,wait]=useState(false);
+ const [error,note]=useState(location.search.includes("expired=1")?"Your session ended. Sign in again to continue.":"");
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(busy)return;
+  const data=new FormData(e.currentTarget);
+  const email=String(data.get("email")).trim(),password=String(data.get("password")),name=String(data.get("name")).trim();
+  if(demoOnly || email.toLowerCase()===demoEmail){
+   if(create)return note("This address is reserved for the demo.");
+   if(email.toLowerCase()!==demoEmail || password!==demoPassword)return note("Use the demo email and password shown below.");
+   nav("/demo");
+   return;
   }
-
-  return (
-    <div style={s.page}>
-      <div style={s.card}>
-        <h1 style={s.h1}>RFPilot</h1>
-        <div style={s.tabs}>
-          <button style={s.tab(mode === "login")} onClick={() => setMode("login")}>
-            Sign In
-          </button>
-          <button style={s.tab(mode === "signup")} onClick={() => setMode("signup")}>
-            Sign Up
-          </button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          {mode === "signup" && (
-            <>
-              <label style={s.label}>Full Name</label>
-              <input
-                style={s.input} value={fullName} required
-                onChange={(e) => setFullName(e.target.value)}
-              />
-              <label style={s.label}>Company</label>
-              <input
-                style={s.input} value={companyName} required
-                onChange={(e) => setCompanyName(e.target.value)}
-              />
-            </>
-          )}
-          <label style={s.label}>Email</label>
-          <input
-            style={s.input} type="email" value={email} required
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <label style={s.label}>Password</label>
-          <input
-            style={s.input} type="password" value={password} required
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button style={s.btn} type="submit" disabled={loading}>
-            {loading ? "Please wait…" : mode === "login" ? "Sign In" : "Create Account"}
-          </button>
-        </form>
-        {error && <p style={s.err}>{error}</p>}
-      </div>
-    </div>
-  );
+  if(create&&!name)return note("Enter your name.");
+  if(create&&password!==data.get("confirm"))return note("Passwords do not match. Please check both fields.");
+  wait(true);note("");
+  try{
+   const tokens=create?await signup(email,password,name,""):await login(email,password);
+   clearDemo();
+   localStorage.setItem("refresh_token",tokens.refresh_token);
+   localStorage.setItem("access_token",tokens.access_token);
+   nav("/dashboard",{replace:true});
+  }catch(err){note(err instanceof TypeError?"Cannot reach RFPilot. Check that the backend is running.":(err as Error).message)}
+  finally{wait(false)}
+ }
+ return <main className="entry"><section><Brand/><div><small>BID INTELLIGENCE</small><h1>Know the tender.<br/><em>Plan your bid.</em></h1>
+ <p>Check eligibility, trace requirements to the original PDF and review risks with your team.</p>
+ <div className="sample"><small>REVIEW WORKFLOW</small>{["Index the tender","Verify the evidence","Decide whether to bid"].map((s,i)=><div key={s}><span>0{i+1}</span>{s}<b>↗</b></div>)}</div></div></section>
+ <form onSubmit={submit}><small>{demoOnly?"INTERACTIVE DEMO":"RFPILOT WORKSPACE"}</small><h1>{demoOnly?"Explore RFPilot":create?"Create your account":"Welcome back"}</h1>
+ <p>{demoOnly?"Explore a sample bid without creating an account.":create?"Start reviewing your first tender.":"Sign in to continue reviewing your bids."}</p>
+ {create&&<label>Full name<input required name="name" autoComplete="name" placeholder="Your name"/></label>}
+ <label>Email address<input name="email" type="email" defaultValue={demoOnly?demoEmail:""} readOnly={demoOnly} required autoComplete={demoOnly?"off":"username"} placeholder="you@company.com"/></label>
+ <label>Password<div className="pass"><input key={String(create)} name="password" defaultValue={demoOnly?demoPassword:""} readOnly={demoOnly} required minLength={create?8:1} type={visible?"text":"password"} autoComplete={demoOnly?"off":create?"new-password":"current-password"} placeholder={create?"At least 8 characters":"Enter your password"}/><button type="button" onClick={()=>show(!visible)}>{visible?"Hide":"Show"}</button></div></label>
+ {create&&<label>Confirm password<input name="confirm" required type={visible?"text":"password"} autoComplete="new-password"/></label>}
+ {error&&<div className="notice" role="alert">{error}</div>}
+ <button className="primary" disabled={busy}>{busy?"Please wait…":demoOnly?"Try demo →":create?"Create account →":"Sign in →"}</button>
+ {demoOnly&&<p>Explore the dashboard, upload a text PDF and review a bid. Demo data resets on refresh or exit.</p>}
+ {!demoOnly&&<p>{create?"Already registered?":"New to RFPilot?"} <button type="button" disabled={busy} onClick={()=>{mode(!create);note("");show(false)}}>{create?"Sign in":"Create account"}</button></p>}
+ {!create&&!demoOnly&&<div className="guestCard">
+ <small>INTERACTIVE DEMO</small>
+ <dl><dt>Email</dt><dd>{demoEmail}</dd><dt>Password</dt><dd>{demoPassword}</dd></dl>
+ <button type="button" disabled={busy} onClick={()=>nav("/demo")}>Try demo →</button>
+ <span>Try the full workspace with sample bids. Changes reset on refresh or exit.</span>
+ </div>}
+ </form></main>
 }

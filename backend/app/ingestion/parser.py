@@ -8,10 +8,11 @@ Both libraries are synchronous (C extensions under the hood), so the caller
 must run them in a threadpool to avoid blocking the event loop.
 """
 
+import os
 from dataclasses import dataclass, field
 
-import fitz  # PyMuPDF
 import pdfplumber
+import pymupdf as fitz
 
 
 @dataclass
@@ -44,7 +45,7 @@ def parse_pdf(data: bytes) -> ParsedDocument:
     doc = ParsedDocument()
 
     # ── PyMuPDF pass ─────────────────────────────────────────────────────────
-    with fitz.open(stream=data, filetype="pdf") as pdf:
+    with fitz.open(stream=data, filetype="pdf") as pdf:  # type: ignore[no-untyped-call]
         for i, page in enumerate(pdf, start=1):
             text = page.get_text("text").strip()
             doc.pages.append(PageText(page_num=i, text=text, source="pymupdf"))
@@ -63,4 +64,15 @@ def parse_pdf(data: bytes) -> ParsedDocument:
                         page_obj.text = fallback
                         page_obj.source = "pdfplumber"
 
+    tessdata = os.getenv("TESSDATA_PREFIX")
+    if sparse and tessdata:
+        with fitz.open(stream=data, filetype="pdf") as pdf:  # type: ignore[no-untyped-call]
+            for item in sparse:
+                if len(item.text) >= 100:
+                    continue
+                page = pdf[item.page_num - 1]
+                ocr = page.get_textpage_ocr(tessdata=tessdata, full=True, dpi=150)
+                text = page.get_text(textpage=ocr).strip()
+                if len(text) > len(item.text):
+                    item.text, item.source = text, "ocr"
     return doc

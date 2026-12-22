@@ -11,11 +11,15 @@ It's synchronous (C extension), so we run it in a threadpool.
 """
 
 import asyncio
+import threading
 from typing import Any
 
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 
+from app.config import settings
+
 _reranker: TextCrossEncoder | None = None
+_score_lock = threading.Lock()
 
 
 def get_reranker() -> TextCrossEncoder:
@@ -38,14 +42,18 @@ async def rerank(
     if not chunks:
         return []
 
+    if not settings.enable_reranker:
+        # Inputs are already ordered by reciprocal rank fusion.
+        return chunks[:top_k]
+
     texts = [c["text"] for c in chunks]
-    reranker = get_reranker()
 
     loop = asyncio.get_event_loop()
 
     def _score() -> list[float]:
-        scores = list(reranker.rerank(query, texts))
-        return scores
+        # The four specialists share one model. Bound simultaneous ONNX buffers.
+        with _score_lock:
+            return list(get_reranker().rerank(query, texts, batch_size=2))
 
     scores = await loop.run_in_executor(None, _score)
 

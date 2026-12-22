@@ -43,6 +43,15 @@ async def _init_connections() -> AsyncGenerator[None, None]:
     await redis.disconnect()
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def reset_request_limits() -> None:
+    """Independent scenarios share a single test client IP and the test Redis DB."""
+    pool = redis.get_redis()
+    keys = [key async for key in pool.scan_iter(match="rl:*")]
+    if keys:
+        await pool.delete(*keys)
+
+
 @pytest_asyncio.fixture(scope="session")
 async def client() -> AsyncGenerator[AsyncClient, None]:
     """Session-scoped httpx client wired to the FastAPI ASGI app.

@@ -42,6 +42,27 @@ class ReportRepository:
         """Fetch a report by ID, enforcing user ownership."""
         return await self._col.find_one({"_id": ObjectId(report_id), "user_id": user_id})
 
+    async def queue_retry(self, report_id: str, user_id: str) -> dict[str, Any] | None:
+        previous: dict[str, Any] | None = await self._col.find_one_and_update(
+            {"_id": ObjectId(report_id), "user_id": user_id, "status": "failed"},
+            {"$set": {"status": "queued", "error": ""}},
+        )
+
+        return previous
+
+    async def checkpoint(
+        self, report_id: str, user_id: str, stage: str, state: dict[str, Any]
+    ) -> None:
+        await self._col.update_one(
+            {"_id": ObjectId(report_id), "user_id": user_id, "status": "running"},
+            {
+                "$set": {
+                    "checkpoint": {"next": stage, "state": state},
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+        )
+
     async def set_running(self, report_id: str) -> None:
         await self._col.update_one(
             {"_id": ObjectId(report_id)},
@@ -62,6 +83,7 @@ class ReportRepository:
         await self._col.update_one(
             {"_id": ObjectId(report_id)},
             {
+                "$unset": {"checkpoint": "", "error": ""},
                 "$set": {
                     "status": "pending_review",
                     "report_md": report_md,
@@ -72,7 +94,7 @@ class ReportRepository:
                     "citations": citations,
                     "critic_iterations": critic_iterations,
                     "updated_at": datetime.now(timezone.utc),
-                }
+                },
             },
         )
 

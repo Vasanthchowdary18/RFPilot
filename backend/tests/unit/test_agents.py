@@ -121,6 +121,22 @@ class TestCriticNode:
 
 class TestWriterNode:
     @pytest.mark.asyncio
+    async def test_missing_bidder_evidence_and_review_reach_writer(self) -> None:
+        from app.agents.nodes.writer import writer_node
+
+        with (
+            patch("app.agents.nodes.writer.get_report_llm"),
+            patch("app.agents.nodes.writer.invoke", new_callable=AsyncMock) as invoke,
+        ):
+            invoke.return_value.content = "Review required"
+            await writer_node(_base_state(critic_feedback="Experience unsupported"))
+
+        system, user = invoke.await_args.args[1]
+        assert "mark all criteria unverified" in system.content
+        assert "No bidder profile supplied" in user.content
+        assert "Experience unsupported" in user.content
+
+    @pytest.mark.asyncio
     async def test_produces_report_md(self) -> None:
         from app.agents.nodes.writer import writer_node
 
@@ -211,9 +227,9 @@ class TestGateway:
             mock_settings.gemini_api_key = "test-key"
             with patch("langchain_google_genai.ChatGoogleGenerativeAI") as MockGemini:
                 MockGemini.return_value = MagicMock()
-                _make_gemini(256)
+                _make_gemini(256, "configured-model")
                 call_kwargs = MockGemini.call_args[1]
-                assert call_kwargs["model"] == "gemini-2.0-flash"
+                assert call_kwargs["model"] == "configured-model"
 
     def test_reset_singletons_clears_cache(self) -> None:
         from app.llm import gateway

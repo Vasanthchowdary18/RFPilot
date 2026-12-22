@@ -20,6 +20,8 @@ from fastapi import APIRouter, Depends, Request, UploadFile
 
 from app.api.v1.deps import get_current_user
 from app.core.errors import AppError, NotFoundError
+from app.core.rate_limit import limit_upload
+from app.core.uploads import storage_slot
 from app.db.mongo import get_db
 from app.db.repositories.document_repo import DocumentRepository
 from app.db.repositories.job_repo import JobRepository
@@ -41,18 +43,22 @@ async def upload_document(
     if file.content_type not in ("application/pdf", "application/octet-stream"):
         raise AppError("INVALID_FILE", "Only PDF files are accepted.", status_code=400)
 
-    data = await file.read()
+    data = await file.read(_MAX_PDF_BYTES + 1)
     if len(data) > _MAX_PDF_BYTES:
         raise AppError("FILE_TOO_LARGE", "PDF must be under 50 MB.", status_code=413)
     if not data:
         raise AppError("EMPTY_FILE", "Uploaded file is empty.", status_code=400)
+    if not data.startswith(b"%PDF-"):
+        raise AppError("INVALID_FILE", "Choose a valid PDF document.", 400)
 
     user_id = str(current_user["_id"])
     db = get_db()
 
     # ── Store PDF in GridFS ───────────────────────────────────────────────────
     doc_repo = DocumentRepository(db)
-    doc_id = await doc_repo.store(file.filename or "upload.pdf", data, user_id)
+    await limit_upload(user_id)
+    async with storage_slot(user_id, len(data)):
+        doc_id = await doc_repo.store(file.filename or "upload.pdf", data, user_id)
 
     # ── Create job record ─────────────────────────────────────────────────────
     job_repo = JobRepository(db)

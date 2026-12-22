@@ -71,20 +71,21 @@ jobs:
           JWT_SECRET_KEY: ci-test-secret-do-not-use-in-prod
         run: pytest -v
 
-      # ── Eval gate (only when LLM key available) ────────────────────────────
-      # Skipped when GROQ_API_KEY secret is absent (forks / first-time PRs).
-      # Fails the build if hit_rate < 0.60 (regression against baseline.json).
-      - name: RAG eval gate
-        env:
-          MONGODB_URL: mongodb://localhost:27017
-          MONGODB_DB_NAME: rfpilot_test
-          REDIS_URL: redis://localhost:6379/15
-          JWT_SECRET_KEY: ci-test-secret-do-not-use-in-prod
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      - name: Synthetic retrieval benchmark
         working-directory: .
-        run: |
-          if [ -z "$GROQ_API_KEY" ]; then
-            echo "GROQ_API_KEY not set — skipping eval gate"
-          else
-            python eval/run_eval.py
-          fi
+        run: python eval/local.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build

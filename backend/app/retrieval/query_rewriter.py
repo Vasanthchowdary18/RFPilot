@@ -39,14 +39,23 @@ async def rewrite_query(question: str) -> str:
 
     Falls back to the original question if the LLM call fails.
     """
+    from app.config import settings
+
+    if settings.app_env == "evaluation":
+        return question
     try:
         llm = get_llm()
         messages = [
             SystemMessage(content=_SYSTEM_PROMPT),
             HumanMessage(content=question),
         ]
+        from app.core.rate_limit import limit_model_call
+
+        await limit_model_call()
         response = await llm.ainvoke(messages)
-        rewritten = str(response.content).strip()
+        rewritten = (
+            response.text if isinstance(response.content, list) else response.content
+        ).strip()
         if rewritten:
             return rewritten
     except Exception:

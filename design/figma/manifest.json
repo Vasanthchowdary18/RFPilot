@@ -1,0 +1,9 @@
+{
+  "name": "RFPilot workspace",
+  "id": "1679203889788849052",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {"allowedDomains": ["none"]}
+}

@@ -16,10 +16,13 @@ fastembed is synchronous, so we run it in a threadpool.
 
 from __future__ import annotations
 
+import threading
+
 from fastembed import TextEmbedding
 
 from app.ingestion.chunker import Chunk
 
+_model_lock = threading.Lock()
 _MODEL_NAME = "BAAI/bge-small-en-v1.5"
 _embedding_model: TextEmbedding | None = None
 
@@ -28,8 +31,14 @@ def _get_model() -> TextEmbedding:
     """Lazy-load the model once per process (cached after first call)."""
     global _embedding_model
     if _embedding_model is None:
-        _embedding_model = TextEmbedding(model_name=_MODEL_NAME)
+        _embedding_model = TextEmbedding(model_name=_MODEL_NAME, threads=1)
     return _embedding_model
+
+
+def embed_query(query: str) -> list[float]:
+    with _model_lock:
+        vector = next(iter(_get_model().embed([query])))
+        return [float(value) for value in vector]
 
 
 def embed_chunks(chunks: list[Chunk]) -> list[Chunk]:
@@ -37,7 +46,6 @@ def embed_chunks(chunks: list[Chunk]) -> list[Chunk]:
 
     Parent chunks are skipped (they are fetched by ID, not by similarity).
     """
-    model = _get_model()
     children = [c for c in chunks if not c.is_parent]
 
     if not children:
@@ -45,7 +53,9 @@ def embed_chunks(chunks: list[Chunk]) -> list[Chunk]:
 
     texts = [c.text for c in children]
     # fastembed returns a generator of numpy arrays.
-    vectors = list(model.embed(texts))
+    # Keep long PDF uploads from allocating an entire document batch at once.
+    with _model_lock:
+        vectors = list(_get_model().embed(texts, batch_size=2))
 
     child_iter = iter(children)
     for vec in vectors:

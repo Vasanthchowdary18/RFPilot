@@ -1,5 +1,5 @@
-{"question": "What are the eligibility criteria for bidders?", "expected_keywords": ["eligibility", "bidder", "qualification", "criteria", "experience"], "doc_id": "REPLACE_WITH_YOUR_DOC_ID"}
-{"question": "What are the key deliverables and timelines?", "expected_keywords": ["deliverable", "timeline", "schedule", "milestone", "deadline"], "doc_id": "REPLACE_WITH_YOUR_DOC_ID"}
-{"question": "What certifications are required from the vendor?", "expected_keywords": ["certification", "ISO", "certified", "compliance", "standard"], "doc_id": "REPLACE_WITH_YOUR_DOC_ID"}
-{"question": "What is the scope of work for IT services?", "expected_keywords": ["scope", "services", "IT", "work", "support"], "doc_id": "REPLACE_WITH_YOUR_DOC_ID"}
-{"question": "What are the payment terms and contract duration?", "expected_keywords": ["payment", "contract", "duration", "term", "period"], "doc_id": "REPLACE_WITH_YOUR_DOC_ID"}
+{"question": "What are the eligibility criteria for bidders?", "expected_keywords": ["seven years"], "doc_id": "fixture", "fact": "Bidders must show seven years of experience in municipal systems."}
+{"question": "What are the key deliverables and timelines?", "expected_keywords": ["15 March 2028"], "doc_id": "fixture", "fact": "The migration milestone deadline is 15 March 2028."}
+{"question": "What certifications are required from the vendor?", "expected_keywords": ["ISO 27001"], "doc_id": "fixture", "fact": "Vendor certification must include ISO 27001."}
+{"question": "What is the scope of work for IT services?", "expected_keywords": ["420 workstations"], "doc_id": "fixture", "fact": "The IT services scope includes support for 420 workstations."}
+{"question": "What are the payment terms and contract duration?", "expected_keywords": ["45 days"], "doc_id": "fixture", "fact": "Payment is due within 45 days under a two-year contract."}

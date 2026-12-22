@@ -14,7 +14,6 @@ any startup state we put in WorkerSettings.on_startup.
 """
 
 import asyncio
-import traceback
 from typing import Any
 
 from app.db.mongo import get_db
@@ -51,7 +50,10 @@ async def ingest_document(ctx: dict[str, Any], *, doc_id: str, job_id: str, user
 
         # ── 3. Store chunks in MongoDB ────────────────────────────────────────
         col = db["chunks"]
+        if not any(not c.is_parent for c in chunks):
+            raise ValueError("PDF contains no extractable text")
         if chunks:
+            await col.delete_many({"doc_id": doc_id, "user_id": user_id})
             await col.insert_many(
                 [
                     {
@@ -74,9 +76,11 @@ async def ingest_document(ctx: dict[str, Any], *, doc_id: str, job_id: str, user
         child_count = sum(1 for c in chunks if not c.is_parent)
         await job_repo.set_done(job_id, chunk_count=child_count)
 
-    except Exception:
-        error_msg = traceback.format_exc()
-        await job_repo.set_failed(job_id, error=error_msg[-2000:])  # cap at 2 KB
+    except Exception as exc:
+        message = "Unable to process this PDF. Check that it opens and is not password protected."
+        if isinstance(exc, ValueError) and str(exc) == "PDF contains no extractable text":
+            message = "No readable text found. Upload a searchable PDF or apply OCR first."
+        await job_repo.set_failed(job_id, error=message)
         raise
 
 
@@ -93,14 +97,20 @@ async def generate_report(
     from app.db.repositories.report_repo import ReportRepository
 
     report_repo = ReportRepository(db)
+    report = await report_repo.find(report_id, user_id)
+    if (
+        not report
+        or report["doc_id"] != doc_id
+        or report["status"] in {"pending_review", "approved"}
+    ):
+        return
     await report_repo.set_running(report_id)
 
     try:
-        from app.agents.graph import build_graph
+        from app.agents.graph import _should_continue, build_graph
+        from app.core.logging import get_logger
 
-        graph = build_graph()
-
-        initial_state = {
+        initial_state: dict[str, Any] = {
             "doc_id": doc_id,
             "user_id": user_id,
             "eligibility_section": "",
@@ -114,11 +124,31 @@ async def generate_report(
             "report_md": "",
         }
 
-        result = await graph.ainvoke(
-            initial_state,
-            config={"configurable": {"db": db}},
-        )
+        saved = report.get("checkpoint") or {}
+        result = saved.get("state", initial_state)
+        start = saved.get("next", "plan")
+        if start != "done":
+            graph = build_graph(start)
+            async for updates in graph.astream(
+                result, config={"configurable": {"db": db}}, stream_mode="updates"
+            ):
+                for node, changes in updates.items():
+                    result.update(changes)
+                    stage = {"plan": "specialists", "specialists": "critic", "writer": "done"}.get(
+                        node
+                    )
+                    if stage is None:
+                        stage = "writer" if _should_continue(result) == "write" else "specialists"
+                    await report_repo.checkpoint(report_id, user_id, stage, result)
+                    get_logger(__name__).info("report_stage", report_id=report_id, stage=node)
+        if not result.get("report_md"):
+            raise ValueError("Writer returned no report")
 
+        if not result.get("critic_passed"):
+            result["report_md"] = (
+                "> Review required. The critic could not verify all findings.\n\n"
+                + result["report_md"]
+            )
         await report_repo.set_done(
             report_id=report_id,
             report_md=result.get("report_md", ""),
@@ -130,7 +160,17 @@ async def generate_report(
             critic_iterations=result.get("critic_iterations", 0),
         )
 
-    except Exception:
-        error_msg = traceback.format_exc()
-        await report_repo.set_failed(report_id, error=error_msg[-2000:])
+    except Exception as exc:
+        reason = "Analysis failed."
+        if "NOT_FOUND" in str(exc) or "ModelNotFound" in type(exc).__name__:
+            reason = "Analysis model unavailable. Check the configured model."
+        elif (
+            getattr(exc, "status_code", None) == 429
+            or "429" in str(exc)
+            or "RateLimit" in type(exc).__name__
+        ):
+            reason = "Model quota reached. Wait for the limit to reset."
+        elif isinstance(exc, TimeoutError):
+            reason = "Analysis timed out."
+        await report_repo.set_failed(report_id, error=reason + " Retry from saved progress.")
         raise

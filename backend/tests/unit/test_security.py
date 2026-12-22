@@ -61,8 +61,10 @@ def test_decode_token_rejects_garbage() -> None:
 
 def test_decode_token_rejects_tampered_signature() -> None:
     token = create_access_token("user789")
-    # Flip the last character to corrupt the signature.
-    tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
+    # Change a full data character, avoiding unused base64 padding bits.
+    prefix, signature = token.rsplit(".", 1)
+    changed = "A" if signature[0] != "A" else "B"
+    tampered = prefix + "." + changed + signature[1:]
     with pytest.raises(JWTError):
         decode_token(tampered)
 

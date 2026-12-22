@@ -14,6 +14,7 @@ import os
 # imported, so a developer's real data (from .env) is never touched.
 TEST_DB_NAME = "rfpilot_test"
 os.environ["MONGODB_DB_NAME"] = TEST_DB_NAME
+os.environ["MONGODB_URL"] = os.environ.get("TEST_MONGODB_URL", "mongodb://127.0.0.1:27017")
 _redis_base = os.environ.get("TEST_REDIS_URL") or "redis://localhost:6379"
 os.environ["REDIS_URL"] = (
     _redis_base.rstrip("/").rsplit("/", 1)[0] + "/15"
