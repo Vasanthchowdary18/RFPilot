@@ -15,7 +15,7 @@ export default function AuthPage(){
   e.preventDefault();if(busy)return;
   const data=new FormData(e.currentTarget);
   const email=String(data.get("email")).trim(),password=String(data.get("password")),name=String(data.get("name")).trim();
-  if(demoOnly || email.toLowerCase()===demoEmail){
+  if(demoOnly){
    if(create)return note("This address is reserved for the demo.");
    if(email.toLowerCase()!==demoEmail || password!==demoPassword)return note("Use the demo email and password shown below.");
    nav("/demo");
@@ -46,11 +46,5 @@ export default function AuthPage(){
  <button className="primary" disabled={busy}>{busy?"Please wait…":demoOnly?"Try demo →":create?"Create account →":"Sign in →"}</button>
  {demoOnly&&<p>Explore the dashboard, upload a text PDF and review a bid. Demo data resets on refresh or exit.</p>}
  {!demoOnly&&<p>{create?"Already registered?":"New to RFPilot?"} <button type="button" disabled={busy} onClick={()=>{mode(!create);note("");show(false)}}>{create?"Sign in":"Create account"}</button></p>}
- {!create&&!demoOnly&&<div className="guestCard">
- <small>INTERACTIVE DEMO</small>
- <dl><dt>Email</dt><dd>{demoEmail}</dd><dt>Password</dt><dd>{demoPassword}</dd></dl>
- <button type="button" disabled={busy} onClick={()=>nav("/demo")}>Try demo →</button>
- <span>Try the full workspace with sample bids. Changes reset on refresh or exit.</span>
- </div>}
  </form></main>
 }

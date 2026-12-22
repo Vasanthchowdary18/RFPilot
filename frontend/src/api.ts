@@ -4,8 +4,7 @@
  * empty (local dev, proxied by Vite to http://localhost:8000).
  */
 
-import { inDemo } from "./demoSession";
-export const BASE = import.meta.env.VITE_API_URL ?? "";
+export const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 
 export function authHeaders(): Record<string, string> {
   const token = localStorage.getItem("access_token");
@@ -36,7 +35,7 @@ async function renew(expired: string | null) {
 }
 
 export async function apiFetch(path: string, options: RequestInit = {}) {
-  if (import.meta.env.MODE === "portfolio" || (inDemo() && !path.startsWith("/api/v1/auth/"))) {
+  if (import.meta.env.MODE === "portfolio") {
     const { demoRequest } = await import("./demoApi");
     return demoRequest(path, options);
   }

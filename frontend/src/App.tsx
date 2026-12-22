@@ -31,7 +31,7 @@ function StartDemo() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/demo" element={<StartDemo />} />
+      {import.meta.env.MODE === "portfolio" && <Route path="/demo" element={<StartDemo />} />}
       <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
       <Route path="/auth" element={<AuthPage />} />
       <Route
