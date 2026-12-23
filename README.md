@@ -56,7 +56,15 @@ npm run dev
 
 ## Verification
 
-From backend with the virtual environment activated, run pytest, ruff check ., ruff format --check . and mypy app. Tests use rfpilot_test and Redis database 15. Use only disposable services for tests.
+From `backend` with the virtual environment activated, run the same checks as GitHub Actions against disposable local services. Set `TEST_MONGODB_URL` so the driver uses the Docker port exposed on your machine. Tests use the `rfpilot_test` database and Redis database 15.
+
+```powershell
+$env:TEST_MONGODB_URL = "mongodb://127.0.0.1:27017/?directConnection=true"
+pytest
+ruff check .
+ruff format --check .
+mypy app
+```
 
 From the repository root, run the following command for a separate synthetic benchmark. It starts a temporary API on port 18081, uses rfpilot_eval and Redis database 14, and disables hosted query rewriting. It measures retrieval against five known facts and compares with eval/baseline.json.
 

@@ -1,6 +1,10 @@
-# RFPilot status | 17 December 2026
+# RFPilot release status
 
-**Local MVP implemented. Release verification remains open.** The earlier 75% estimate described the repository before the build, worker, search and recovery fixes.
+The production rollout passed browser testing for registration, login, PDF indexing, AI report generation and approval. The approved report persisted after refresh. Two-account API tests verified that one account could not access the other account's document or report. The release CI run passed 92 backend tests and the retrieval benchmark. [Live application](https://rfpilot-livid.vercel.app) ? [Project walkthrough](../README.md#watch-rfpilot-in-15-seconds)
+
+## Historical development notes from 17 December 2026
+
+The following notes describe the local build before the production rollout.
 
 ## Verified locally
 
